@@ -1,0 +1,573 @@
+'use client'
+// Pins, element outlines and the finding popup, positioned in document
+// coordinates so they scroll with the page.
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Finding } from './model'
+import { elementGone, present, useHover, useOv, visibleFindings } from './store'
+import { isOverlayNode } from './dom'
+import { C, EASE_OUT, M, MONO, PIN_SHADOW, R, SLOW, Z, nodeColor, onMark, pageW, reduced } from './tokens'
+import { I, dur, enterLeave, input, tween } from './ui'
+import { FindingCard } from './FindingCard'
+import { hiddenNow, origin, ovQuery, peek } from './host'
+
+interface Placed {
+  f: Finding
+  x: number
+  y: number
+  rect: { left: number; top: number; width: number; height: number }
+  /** No element to point at: the popup floats over the overlay instead. */
+  floating?: boolean
+}
+
+/** Pin to pin: 22 plus its 1.5px ring each side, and 3 of air. */
+const STEP = 28
+
+export function usePlacements(findings: Finding[]) {
+  const [placed, setPlaced] = useState<Placed[]>([])
+  // Re-measure when the set of findings changes, not on every new array.
+  const ref = useRef(findings)
+  ref.current = findings
+  const key = findings.map((f) => `${f.id}:${f.status}`).join('|')
+  const els = useRef<Element[]>([])
+  const measure = useCallback(() => {
+    const findings = ref.current
+    const out: Placed[] = []
+    const stack = new Map<Element, number>()
+    const vw = pageW()
+    present.clear()
+    els.current = []
+    for (const f of findings) {
+      let el: Element | null = null
+      try {
+        el = document.querySelector(f.selector)
+      } catch {
+        el = null
+      }
+      present.set(f.selector, !!el)
+      if (!el) continue
+      els.current.push(el)
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 && r.height === 0) continue
+      const k = stack.get(el) ?? 0
+      stack.set(el, k + 1)
+      const left = r.left + window.scrollX
+      const top = r.top + window.scrollY
+      // Top-right corner; extra findings on the same element step left.
+      let x = Math.max(14, Math.min(left + r.width - k * STEP, window.scrollX + vw - 14))
+      let y = Math.max(top, 14)
+      // Pins of neighbouring elements can land on each other: step left until
+      // clear, and drop a line when there's no room on the left.
+      const x0 = x
+      while (out.some((o) => Math.abs(o.x - x) < 23 && Math.abs(o.y - y) < 23)) {
+        x -= STEP
+        if (x < 14) {
+          x = x0
+          y += STEP
+        }
+      }
+      // Whole pixels: fractional scroll offsets otherwise blur pins and the popup.
+      out.push({ f, x: Math.round(x), y: Math.round(y), rect: { left, top, width: r.width, height: r.height } })
+    }
+    setPlaced((prev) => (samePlacement(prev, out) ? prev : out))
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    measure()
+  }, [measure])
+  // No polling: measure again when the page changes, an element resizes, the
+  // window resizes, a page transition ends or fonts land. At most once a frame.
+  useEffect(() => {
+    let raf = 0
+    // Observing fires once straight away; that first report isn't a change.
+    let primed = false
+    let watched: Element[] = []
+    const ro = new ResizeObserver(() => {
+      if (primed) soon()
+      primed = true
+    })
+    const watch = () => {
+      const next = els.current
+      if (next.length === watched.length && next.every((el, i) => el === watched[i])) return
+      watched = [...next]
+      primed = false
+      ro.disconnect()
+      ro.observe(document.documentElement)
+      watched.forEach((el) => ro.observe(el))
+    }
+    function soon() {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        measure()
+        watch()
+      })
+    }
+    watch()
+    const mo = new MutationObserver((records) => {
+      // The overlay's own chrome changing doesn't move anything on the page.
+      if (records.every((r) => isOverlayNode(r.target instanceof Element ? r.target : (r.target.parentElement ?? document.body)))) return
+      soon()
+    })
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+    const settle = (e: Event) => {
+      if (e.target instanceof Element && !isOverlayNode(e.target)) soon()
+    }
+    window.addEventListener('resize', soon)
+    document.addEventListener('transitionend', settle, true)
+    document.addEventListener('animationend', settle, true)
+    document.fonts?.ready.then(soon)
+    return () => {
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      mo.disconnect()
+      window.removeEventListener('resize', soon)
+      document.removeEventListener('transitionend', settle, true)
+      document.removeEventListener('animationend', settle, true)
+    }
+  }, [measure])
+  return placed
+}
+
+function samePlacement(a: Placed[], b: Placed[]) {
+  if (a.length !== b.length) return false
+  return a.every((p, i) => p.f === b[i].f && p.x === b[i].x && p.y === b[i].y && p.rect.width === b[i].rect.width && p.rect.height === b[i].rect.height)
+}
+
+export function Pins() {
+  const { s, d } = useOv()
+  const filter = s.settings.livePins
+  const findings = visibleFindings(s).filter((f) => (filter === 'off' ? false : filter === 'errors' ? f.severity !== 'suggestion' : true))
+  // The popup can outlive its pin's filter, so measure it separately.
+  const popupFinding = s.findings.find((f) => f.id === s.popupId)
+  const placed = usePlacements(popupFinding && !findings.includes(popupFinding) ? [...findings, popupFinding] : findings)
+  const [pinHover, setPinHover] = useState<string | null>(null)
+  const rowHover = useHover()
+  const outlineId = pinHover ?? rowHover
+  const byId = new Map(findings.map((f) => [f.id, f]))
+  const live = placed.filter((p) => byId.has(p.f.id)).map((p) => ({ ...p, f: byId.get(p.f.id)! }))
+  const [exiting, setExiting] = useState<Placed[]>([])
+  const prevLive = useRef<Placed[]>([])
+  useEffect(() => {
+    const now = new Set(live.map((p) => p.f.id))
+    const gone = prevLive.current.filter((p) => !now.has(p.f.id))
+    prevLive.current = live
+    // Back again (an undo): its entrance plays on its own, not in an old turn.
+    gone.forEach((p) => delays.current.delete(p.f.id))
+    if (!gone.length) return
+    window.setTimeout(() => gone.forEach((p) => leaveFrom.current.delete(p.f.id)), 200 * SLOW)
+    setExiting((e) => [...e.filter((x) => !gone.some((g) => g.f.id === x.f.id)), ...gone])
+    // Not cancelled by the next change, or these would stay behind, invisible but focusable.
+    window.setTimeout(() => setExiting((e) => e.filter((x) => !gone.includes(x))), 180 * SLOW)
+  }, [live.map((p) => p.f.id).join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const leaveFrom = useRef(new Map<string, { opacity: string; transform: string }>())
+  // A pin back before it finished leaving turns round from where it was.
+  const resume = new Map<string, { opacity: string; transform: string }>()
+  for (const p of exiting) {
+    if (!byId.has(p.f.id)) continue
+    const el = ovQuery(`[data-overlay-pin="${CSS.escape(p.f.id)}"][data-leaving]`)
+    if (el) resume.set(p.f.id, { opacity: getComputedStyle(el).opacity, transform: getComputedStyle(el).transform })
+    leaveFrom.current.delete(p.f.id)
+  }
+  // And one leaving mid-entrance leaves from where it had got to, not from full.
+  for (const p of prevLive.current) {
+    if (byId.has(p.f.id) || leaveFrom.current.has(p.f.id)) continue
+    const el = ovQuery(`[data-overlay-pin="${CSS.escape(p.f.id)}"]:not([data-leaving])`)
+    if (el) leaveFrom.current.set(p.f.id, { opacity: getComputedStyle(el).opacity, transform: getComputedStyle(el).transform })
+  }
+  // Pins that arrive together come in turn, on uneven gaps (0, 50, 90, 120ms…).
+  // Fixed per pin once given, so a redraw never restarts its entrance.
+  const delays = useRef(new Map<string, number>())
+  const fresh = live.filter((p) => !delays.current.has(p.f.id))
+  fresh.forEach((p, k) => delays.current.set(p.f.id, k < 4 ? [0, 50, 90, 120][k] : Math.min(250, 120 + (k - 3) * 20)))
+  // The outline answers a hover at once and fades out in 100ms.
+  const [fading, setFading] = useState<Placed | null>(null)
+  const lastOutline = useRef<Placed | undefined>(undefined)
+  // Stable, so a pin only redraws when its own finding, place or state changes.
+  const popupRef = useRef(s.popupId)
+  popupRef.current = s.popupId
+  const toggle = useCallback((id: string) => d({ type: 'popup', id: popupRef.current === id ? null : id }), [d])
+  const outline = placed.find((p) => p.f.id === outlineId)
+  useEffect(() => {
+    const was = lastOutline.current
+    lastOutline.current = outline
+    if (outline || !was) return setFading(null)
+    setFading(was)
+    const t = window.setTimeout(() => setFading(null), 100 * SLOW)
+    return () => clearTimeout(t)
+  }, [outline?.f.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ol = outline ?? fading
+  const popup =
+    placed.find((p) => p.f.id === s.popupId) ??
+    (popupFinding && elementGone(popupFinding) ? { f: popupFinding, x: 0, y: 0, rect: { left: 0, top: 0, width: 0, height: 0 }, floating: true } : undefined)
+
+  return (
+    <>
+    <div data-overlay="pins" style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, zIndex: Z - 1 }}>
+      {ol && (
+        <div
+          key={ol.f.id}
+          aria-hidden
+          style={{
+            animation: outline ? undefined : `ov-section-out 100ms ${EASE_OUT} forwards`,
+            position: 'absolute',
+            left: ol.rect.left - 2,
+            top: ol.rect.top - 2,
+            width: ol.rect.width + 4,
+            height: ol.rect.height + 4,
+            border: `2px solid color-mix(in srgb, ${ol.f.status === 'fixed' ? C.green : nodeColor(ol.f, s.settings.skillColors)} 50%, transparent)`,
+            background: `color-mix(in srgb, ${ol.f.status === 'fixed' ? C.green : nodeColor(ol.f, s.settings.skillColors)} 4%, transparent)`,
+            borderRadius: R.highlight,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+      {/* Match by id, not identity: a finding object is replaced whenever it
+          changes (age, thread), and the old identity check hid its pin until
+          the next re-measure. Always draw the current object. */}
+      {/* Pins that just went (dismissed, filtered, a preset swap) shrink out instead of vanishing. */}
+      {exiting.filter((p) => !byId.has(p.f.id)).map((p) => (
+        <Pin key={`out:${p.f.id}`} p={p} hue={nodeColor(p.f, s.settings.skillColors)} from={leaveFrom.current.get(p.f.id)} pulse={false} active={false} leaving onHover={noop} onToggle={noop} />
+      ))}
+      {live.map((p) => (
+        <Pin key={p.f.id} p={p} hue={nodeColor(p.f, s.settings.skillColors)} from={resume.get(p.f.id)} delay={delays.current.get(p.f.id) ?? 0} pulse={rowHover === p.f.id} active={s.popupId === p.f.id} onHover={setPinHover} onToggle={toggle} />
+      ))}
+    </div>
+    {/* The popup sits above the panel; pins sit below it. */}
+    <div data-overlay="popup-layer" style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, zIndex: Z + 3 }}>
+      <Popup placed={popup} />
+    </div>
+    </>
+  )
+}
+
+const noop = () => {}
+
+const Pin = memo(function Pin({ p, hue, from, delay = 0, pulse, active, leaving, onHover, onToggle }: { p: Placed; hue: string; from?: { opacity: string; transform: string }; delay?: number; pulse: boolean; active: boolean; leaving?: boolean; onHover: (id: string | null) => void; onToggle: (id: string) => void }) {
+  const { f } = p
+  const fixed = f.status === 'fixed'
+  const fixing = f.status === 'fixing'
+  const color = fixed ? C.green : hue
+  const ref = useRef<HTMLButtonElement>(null)
+  const resumed = useRef(from).current
+  useLayoutEffect(() => {
+    if (!resumed) return
+    // Reduce Motion: it only fades, whatever size it was.
+    const out = { opacity: '0', transform: reduced() ? resumed.transform : 'translate(-50%,-50%) scale(.9)' }
+    const rest = { opacity: '1', transform: 'translate(-50%,-50%) scale(1)' }
+    ref.current?.animate([resumed, leaving ? out : rest], { duration: (leaving ? 120 : 200) * SLOW, easing: EASE_OUT, fill: leaving ? 'forwards' : 'none' })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <button
+      ref={ref}
+      data-leaving={leaving || undefined}
+      data-overlay-pin={f.id}
+      aria-label={`Finding ${f.n}: ${f.message}`}
+      {...enterLeave(() => onHover(f.id), () => onHover(null))}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle(f.id)
+      }}
+      style={{
+        position: 'absolute',
+        // Placed with a transform, not left/top: moving a pin never lays the page out.
+        left: 0,
+        top: 0,
+        translate: `${p.x}px ${p.y}px`,
+        width: 22,
+        height: 22,
+        borderRadius: '50%',
+        background: color,
+        color: onMark(color),
+        fontSize: 11, // mark: numeral in the 22px pin
+        fontWeight: 500,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: `translate(-50%,-50%) scale(${active ? 1.12 : 1})`,
+        boxShadow: `0 0 0 1.5px ${MONO[0]}, ${PIN_SHADOW}`,
+        // In from 90% (200ms), out faster (120ms).
+        animation: resumed ? undefined : leaving ? `ov-pin-out ${M.pinOut} ${EASE_OUT} forwards` : `ov-pin-in ${reduced() ? `150ms ${EASE_OUT}` : M.pinIn} ${delay * SLOW}ms backwards`,
+        pointerEvents: leaving ? 'none' : undefined,
+        // No glide between places: a pin is where its element is.
+        transition: `background .3s ease, transform .15s ${EASE_OUT}, scale .15s ${EASE_OUT}`,
+        fontVariantNumeric: 'tabular-nums',
+        cursor: 'pointer',
+      }}
+    >
+      {fixed ? I.check(11) : f.n}
+      {/* 28px to click, 22px to see. */}
+      <span data-hit-pin aria-hidden />
+      {pulse && <span aria-hidden style={{ position: 'absolute', inset: -3, borderRadius: '50%', border: `2px solid color-mix(in srgb, ${color} 45%, transparent)`, pointerEvents: 'none', animation: 'ov-pulse 1s ease-out infinite' }} />}
+      {fixing && <span aria-hidden style={{ position: 'absolute', inset: -5, borderRadius: '50%', border: '2px solid transparent', borderTopColor: color, borderRightColor: color, animation: 'ov-spin .5s linear infinite' }} />}
+    </button>
+  )
+}, (a, b) => a.p.f === b.p.f && a.hue === b.hue && a.p.x === b.p.x && a.p.y === b.p.y && a.pulse === b.pulse && a.active === b.active && a.leaving === b.leaving && a.onHover === b.onHover && a.onToggle === b.onToggle)
+
+const POP_W = 300
+
+function Popup({ placed }: { placed?: Placed }) {
+  const { s, d } = useOv()
+  // Keep the last popup mounted through its exit animation.
+  const [shown, setShown] = useState<Placed | undefined>(placed)
+  const [phase, setPhase] = useState<'in' | 'out'>('in')
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (placed) {
+      // Another finding: you've moved on, so the old card goes at once and
+      // the new one grows at its own pin. Nothing travels between pins.
+      setShown(placed)
+      setPhase('in')
+    } else if (shown) {
+      setPhase('out')
+      const t = setTimeout(() => {
+        anchor.current = null
+        setShown(undefined)
+      }, M.popupOutMs * SLOW)
+      return () => clearTimeout(t)
+    }
+  }, [placed?.f.id, placed?.x, placed?.y, !!placed]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // In and out by Web Animations, from whatever is on screen: clicking a pin
+  // twice quickly turns the card around where it is instead of blinking it.
+  const anim = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !shown) return
+    const prev = anim.current
+    const same = !!prev && (prev.effect as KeyframeEffect | null)?.target === el
+    // Read before cancelling: a computed style is live.
+    const cs = same ? getComputedStyle(el) : null
+    const now = cs ? { opacity: cs.opacity, transform: cs.transform, filter: cs.filter } : null
+    prev?.cancel()
+    // Grows from 97% at the corner by its pin, through 2px of blur: in 150ms, out 100ms.
+    const rm = reduced()
+    const small = { opacity: 0, transform: rm ? 'none' : 'scale(.97)', filter: rm ? 'blur(0px)' : 'blur(2px)' }
+    const full = { opacity: 1, transform: 'none', filter: 'blur(0px)' }
+    const into = phase === 'in'
+    const from = now ?? (into ? small : full)
+    anim.current = el.animate([from, into ? full : small], {
+      duration: dur(into ? M.popupInMs : M.popupOutMs),
+      easing: EASE_OUT,
+      fill: into ? 'backwards' : 'forwards',
+    })
+  }, [phase, shown?.f.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Click outside closes. Rows and pins manage their own clicks.
+  useEffect(() => {
+    if (!s.popupId) return
+    const onDown = (e: MouseEvent) => {
+      // Hidden, or ⌥ held to use the page: leave the popup as it is.
+      if (hiddenNow.on || peek.on) return
+      const t = origin(e)
+      if (!t || ref.current?.contains(t)) return
+      if (t.closest('[data-overlay-pin]') || t.closest('[data-overlay="panel"]') || t.closest('[data-overlay="state"]')) return
+      d({ type: 'popup', id: null })
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [s.popupId, d])
+
+  // The card's own height, per finding: the popup grows with it (a thread
+  // opening) and uses it to stay clear of the notch. A new finding starts at
+  // its natural height, so the card never animates from the last one's size.
+  const anchor = useRef<{ key: string; id: string; x: number; y: number; vh: number; panel?: { left: number; right: number; top: number; bottom: number } } | null>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const [hs, setHs] = useState<{ id: string; h: number }>({ id: '', h: 0 })
+  // Where the card sits, from the last render: lets a fold be followed
+  // without one.
+  const geom = useRef<{ id: string; up: boolean; edge: number; minTop: number; floor: number; placedTop: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = inner.current
+    const id = shown?.f.id
+    if (!el || !id) return
+    setHs({ id, h: el.offsetHeight })
+    // A fold inside the card (a thread opening) changes its height every
+    // frame. Re-rendering the card each time would blow the frame budget, so
+    // the height and the slide clear of the notch are written straight to the
+    // element, and React catches up once, when the fold ends.
+    let raf = 0
+    let held: string | null = null
+    const commit = () => {
+      raf = 0
+      if (tween.n > 0) return void (raf = requestAnimationFrame(commit))
+      const box = ref.current
+      if (box && held !== null) {
+        // Settle the written height first, so turning the spring back on doesn't play it.
+        void box.offsetHeight
+        box.style.transition = held
+      }
+      held = null
+      setHs({ id, h: el.offsetHeight })
+    }
+    const ro = new ResizeObserver(() => {
+      const g = geom.current
+      const box = ref.current
+      if (tween.n === 0 || !box || g?.id !== id) return setHs({ id, h: el.offsetHeight })
+      const outerH = el.offsetHeight + 32
+      const top = Math.round(Math.max(g.minTop, g.up ? g.edge - outerH : Math.min(g.edge, g.floor - outerH)))
+      if (held === null) held = box.style.transition
+      box.style.transition = 'none'
+      box.style.height = `${outerH}px`
+      box.style.translate = top === g.placedTop ? 'none' : `0 ${top - g.placedTop}px`
+      if (!raf) raf = requestAnimationFrame(commit)
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      cancelAnimationFrame(raf)
+    }
+  }, [shown?.f.id, !!shown])
+
+  // The panel and the popup never cover each other. Whichever you touched
+  // last wins: opening a finding closes the panel; opening the panel closes
+  // the finding. Decided once per placement, before the frame is drawn, so
+  // neither flickers and they can't close each other in a loop.
+  const clash = useRef<{ key: string; covers: boolean; done: boolean } | null>(null)
+  const spot = useRef<{ key: string; l: number; right: boolean; up: boolean; edge: number; shown?: boolean; t0?: number } | null>(null)
+  // A finding opened over the panel: the panel closes before the frame is
+  // drawn, and the popup is placed again with the page to itself.
+  useLayoutEffect(() => {
+    const c = clash.current
+    if (!c || c.done || !c.covers || !s.open) return
+    c.done = true
+    anchor.current = null
+    d({ type: 'close' })
+  })
+  // The panel opened over a finding: the popup stays where it is (it never
+  // jumps to make room) and fades out if the panel lands on it. The panel is
+  // still growing out of the notch, so it's checked against its live edges
+  // until it settles.
+  const wasOpen = useRef(s.open)
+  useEffect(() => {
+    const opened = s.open && !wasOpen.current
+    wasOpen.current = s.open
+    if (!opened || !shown || phase !== 'in') return
+    let raf = 0
+    const until = performance.now() + 300 * SLOW + 100
+    const check = () => {
+      const pr = ovQuery('[data-overlay="panel"]')?.getBoundingClientRect()
+      const pop = ref.current?.getBoundingClientRect()
+      if (pr && pop) {
+        const pinX = shown.x - window.scrollX
+        const pinY = shown.y - window.scrollY
+        const overPop = pop.left < pr.right + 8 && pop.right > pr.left - 8 && pop.bottom > pr.top - 8 && pop.top < pr.bottom
+        const overPin = !shown.floating && pinX > pr.left - 11 && pinX < pr.right + 11 && pinY > pr.top - 11 && pinY < pr.bottom + 11
+        if (overPop || overPin) return d({ type: 'popup', id: null })
+      }
+      if (performance.now() < until) raf = requestAnimationFrame(check)
+    }
+    raf = requestAnimationFrame(check)
+    return () => cancelAnimationFrame(raf)
+  }, [s.open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!shown) return null
+  const f = s.findings.find((x) => x.id === shown.f.id) ?? shown.f
+  const vw = pageW()
+  const h = hs.id === shown.f.id ? hs.h : 0
+  const outerH = h + 32
+  // Placed once, against the viewport it opened in. Reading the live scroll on
+  // every render would move an open popup whenever anything else changed.
+  // Not keyed on the panel being open: opening or closing it never moves an open popup.
+  const anchorKey = `${shown.f.id}|${s.size}`
+  if (anchor.current?.key !== anchorKey) {
+    const pr = s.open ? ovQuery('[data-overlay="panel"]')?.getBoundingClientRect() : undefined
+    anchor.current = { key: anchorKey, id: shown.f.id, y: window.scrollY, x: window.scrollX, vh: window.innerHeight, panel: pr && { left: pr.left, right: pr.right, top: pr.top, bottom: pr.bottom } }
+    clash.current = { key: anchorKey, covers: false, done: false }
+  }
+  const { x: sx, y: sy, vh, panel: pr } = anchor.current
+  // Header line (16px pad + half of an 18px line) lines up with the pin's centre.
+  // Near the bottom it slides up to stay clear of the notch (32 + 8px).
+  const floor = sy + vh - 40
+  const minTop = sy + 8
+  const baseTop = Math.max(minTop, Math.min(shown.y - 25, floor - outerH))
+  // Beside the pin, on whichever side keeps it off the panel you're reading;
+  // if both sides hit it, lift it above the panel.
+  const maxL = sx + vw - 8 - POP_W
+  const hits = (l: number, t: number) => !!pr && l < pr.right + sx + 8 && l + POP_W > pr.left + sx - 8 && t + outerH > pr.top + sy - 8 && t < pr.bottom + sy
+  const inside = (l: number) => l >= sx + 8 && l <= maxL
+  const clampL = (l: number) => Math.min(maxL, Math.max(sx + 8, l))
+  const aboveT = shown.y - 20 - outerH
+  // In order of preference: beside the pin, then above it (slid clear of the
+  // panel), then lifted over the panel.
+  const spots = [
+    { l: shown.x + 22, t: baseTop, right: true },
+    { l: shown.x - 22 - POP_W, t: baseTop, right: false },
+    ...[shown.x - POP_W / 2, ...(pr ? [pr.right + sx + 8, pr.left + sx - 8 - POP_W] : [])].map((l) => ({ l: clampL(l), t: aboveT, right: l > shown.x - POP_W / 2 })),
+  ]
+  // Narrow windows have no room beside the pin: go under it before covering it.
+  spots.splice(2, 0, { l: clampL(shown.x - POP_W / 2), t: shown.y + 22, right: true })
+  const nearPin = (l: number) => l <= shown.x + 22 && l + POP_W >= shown.x - 22
+  const ok = spots.find((p, i) => inside(p.l) && p.t >= minTop && p.t + outerH <= floor && !hits(p.l, p.t) && (i < 2 || nearPin(p.l)))
+  const lift = { l: clampL(shown.x + 22), t: pr ? Math.max(minTop, pr.top + sy - 8 - outerH) : baseTop, right: true }
+  // No pin to sit beside: centred above the panel (or the notch), else over its top.
+  const float = { l: clampL(sx + (vw - POP_W) / 2), t: Math.max(minTop, (pr ? pr.top + sy - 8 : floor) - outerH), right: true }
+  const pick = shown.floating ? float : (ok ?? lift)
+  // Chosen once, when the card's height is first known. After that a thread
+  // opening grows the card in place: it keeps its side, and only slides up
+  // as far as it must to stay clear of the notch (or grows upward when it
+  // sits above its pin). Re-picking as it grew made it hop mid-growth.
+  if (h && spot.current?.key !== anchorKey) {
+    const up = pick.t + outerH <= shown.y - 20 || pick === float || (pick === lift && !!pr)
+    spot.current = { key: anchorKey, l: pick.l, right: pick.right, up, edge: up ? pick.t + outerH : pick.t }
+  }
+  const p = h && spot.current?.key === anchorKey ? spot.current : null
+  // The render that first knows the height places the card; only growth after that glides.
+  const justPlaced = !!p && !p.shown
+  if (p) p.shown = true
+  const left = p ? p.l : pick.l
+  const right = p ? p.right : pick.right
+  const rawTop = p ? Math.max(minTop, p.up ? p.edge - outerH : Math.min(p.edge, floor - outerH)) : pick.t
+  // Covered: the pin is behind the panel, or no spot keeps the popup off it.
+  const pinHidden = !!pr && !shown.floating && shown.x > pr.left + sx - 11 && shown.x < pr.right + sx + 11 && shown.y > pr.top + sy - 11 && shown.y < pr.bottom + sy + 11
+  // Only once the card's height is known: before that, the fit is a guess.
+  if (clash.current && !clash.current.done && h) clash.current.covers = !!pr && phase === 'in' && (pinHidden || hits(left, rawTop))
+  const top = Math.round(rawTop)
+  // \`top\` stays where the card was placed; sliding clear of the notch as it
+  // grows is a \`translate\`, so the move runs on the compositor. (\`translate\`,
+  // not \`transform\`: the in/out animation owns \`transform\`.)
+  if (p && p.t0 === undefined) p.t0 = top
+  const placedTop = p?.t0 ?? top
+  geom.current = p ? { id: shown.f.id, up: p.up, edge: p.edge, minTop, floor, placedTop } : null
+  return (
+    <div
+      ref={ref}
+      key={shown.f.id}
+      data-overlay="popup"
+      role="dialog"
+      aria-modal={false}
+      aria-label={`Finding ${f.n}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          d({ type: 'popup', id: null })
+        }
+      }}
+      style={{
+        position: 'absolute',
+        left: Math.max(sx + 8, left),
+        top: placedTop,
+        translate: top === placedTop ? 'none' : `0 ${top - placedTop}px`,
+        width: POP_W,
+        height: h ? outerH : undefined,
+        overflow: 'hidden',
+        background: C.popup,
+        color: C.text,
+        borderRadius: R.popup,
+        boxShadow: 'var(--ov-pop-shadow)',
+        transformOrigin: `${top + 25 >= shown.y ? 'top' : 'bottom'} ${right ? 'left' : 'right'}`,
+        // Height follows its own content (a thread opening), never another card's.
+        // Follows a fold inside it frame by frame; otherwise grows on the spring.
+        transition: tween.n > 0 || input.key || !p || justPlaced ? 'none' : `height ${M.morph}, translate ${M.morph}`,
+        zIndex: Z,
+        fontSize: 13,
+      }}
+    >
+      <div
+        ref={inner}
+        key={f.id}
+        style={{ position: 'absolute', left: 16, right: 16, top: 16 }}
+      >
+        <FindingCard f={f} variant="popup" onDone={() => d({ type: 'popup', id: null })} />
+      </div>
+    </div>
+  )
+}

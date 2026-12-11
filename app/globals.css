@@ -1,0 +1,70 @@
+/* Demo page only. The overlay styles itself inline. */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; color: #1a1a1a; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; cursor: pointer; }
+
+.site { max-width: 1080px; margin: 0 auto; padding: 0 32px 120px; }
+.promo-badge { position: absolute; right: 20px; top: 84px; z-index: 9999; background: #1a1a1a; color: #fff; font-size: 12px; padding: 6px 12px; border-radius: 20px; }
+
+.site-nav { display: flex; align-items: center; gap: 32px; height: 72px; border-bottom: 1px solid #eee; }
+.logo { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 20px; letter-spacing: -.03em; }
+.site-nav nav { display: flex; gap: 24px; flex: 1; }
+.nav-link { font-size: 14px; color: #4a4a4a; display: inline-flex; align-items: center; min-height: 44px; }
+.nav-cta { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 14px; outline: none; }
+
+.hero { padding: 96px 0 64px; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+.hero-title { grid-column: 1; margin: 0; font-size: 52px; line-height: 1.05; letter-spacing: -.03em; font-weight: 650; }
+.hero-sub { grid-column: 1; margin: 0; font-size: 17px; line-height: 1.55; color: #a3a3a3; max-width: 460px; }
+.hero-actions { grid-column: 1; display: flex; gap: 12px; align-items: center; }
+.cta-primary { height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: #1a1a1a; color: #fff; font-size: 15px; transition: background .3s linear; }
+.cta-secondary { height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid #ddd; background: #fff; font-size: 13px; }
+.hero-shot { grid-column: 2; grid-row: 1 / span 3; height: 340px; border-radius: 16px; background: #f4f4f2; box-shadow: 0 24px 60px rgba(0,0,0,.08); overflow: hidden; }
+.shot-bar { height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 14px; background: #ecece9; }
+.shot-bar span { width: 9px; height: 9px; border-radius: 50%; background: #d4d4d0; }
+.shot-body { padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+.shot-line { height: 12px; border-radius: 6px; background: #dcdcd8; }
+.w60 { width: 60%; } .w80 { width: 80%; } .w40 { width: 40%; }
+.shot-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+.shot-grid div { height: 120px; border-radius: 10px; background: #e6e6e2; }
+
+.logos { padding: 32px 0 64px; text-align: center; }
+.logos-label { font-size: 13px; color: #6b6b6b; margin: 0 0 20px; }
+.logo-row { display: flex; justify-content: space-between; }
+.logo-item { font-size: 18px; font-weight: 600; color: #6b6b6b; letter-spacing: -.02em; }
+
+.features { padding: 64px 0; }
+.features-title { font-size: 32px; letter-spacing: -.02em; margin: 0 0 32px; max-width: 520px; line-height: 1.15; }
+.card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.card { background: #f7f7f5; border-radius: 12px; padding: 24px; }
+.card-offgrid { padding: 22px 18px 14px 20px; }
+.card-title { margin: 0 0 8px; font-weight: 600; font-size: 16px; }
+.card-text { margin: 0; color: #595959; font-size: 14px; line-height: 1.5; }
+
+.testimonial { padding: 64px 0; text-align: center; }
+.quote { margin: 0 auto 16px; font-size: 26px; line-height: 1.35; letter-spacing: -.01em; max-width: 720px; }
+.quote-author { margin: 0; color: #6b6b6b; font-size: 14px; }
+
+.pricing { padding: 64px 0; }
+.pricing-title, .faq-title { font-size: 32px; letter-spacing: -.02em; margin: 0 0 32px; }
+.tier-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.tier { border: 1px solid #e6e6e3; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.tier-featured { border: 2px solid #1a1a1a; }
+.tier-name { margin: 0; font-size: 16px; }
+.tier-price { margin: 0; font-size: 36px; font-weight: 650; letter-spacing: -.02em; }
+.tier-price span { font-size: 14px; color: #6b6b6b; font-weight: 400; }
+.tier ul { margin: 0; padding-left: 18px; color: #4a4a4a; font-size: 14px; line-height: 1.9; flex: 1; }
+.tier-cta { height: 44px; border-radius: 10px; border: 1px solid #ddd; background: #fff; font-size: 14px; }
+.tier-featured .tier-cta { background: #1a1a1a; color: #fff; border: 0; }
+
+.faq { padding: 64px 0; max-width: 720px; }
+.faq details { border-top: 1px solid #eee; padding: 4px 0; }
+.faq summary { font-size: 16px; font-weight: 500; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.faq details p { color: #4a4a4a; margin: 12px 0 0; line-height: 1.5; }
+
+.site-footer { border-top: 1px solid #eee; padding: 48px 0 0; }
+.footer-cols { display: flex; gap: 80px; }
+.footer-col { display: flex; flex-direction: column; gap: 0; }
+.footer-head { margin: 0 0 4px; font-weight: 600; font-size: 13px; }
+.footer-link { font-size: 13px; color: #6b6b6b; display: flex; align-items: center; min-height: 44px; }
+.footer-legal { margin: 40px 0 0; font-size: 10px; color: #8a8a8a; }
