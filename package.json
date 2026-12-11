@@ -1,0 +1,24 @@
+{
+  "name": "overlay-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev -p 3210",
+    "build": "next build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@central-icons-react/round-filled-radius-2-stroke-2": "^1.2.73",
+    "@central-icons-react/round-outlined-radius-2-stroke-2": "^1.2.73",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "agentation": "^3.1.2",
+    "typescript": "^6.0.3"
+  }
+}

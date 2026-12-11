@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "overlay": {
+      "command": "node",
+      "args": ["server/overlay-server.mjs"]
+    }
+  }
+}
