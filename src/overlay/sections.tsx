@@ -74,7 +74,8 @@ function RunButton() {
     )
   }
   // Run and Stop are the same button: same skill, same shape, only the verb and
-  // its icon change, in a fixed width, so starting a run moves nothing.
+  // its icon change, in a fixed width, so starting a run moves nothing. Outer
+  // edges take the 12px every button has; each side of the divider gets 10px.
   const name = s.run?.label ?? last!.name
   return (
     <span data-split data-glass="" style={{ display: 'flex', alignItems: 'center', height: 28, borderRadius: R.chip, overflow: 'hidden', background: 'var(--ov-glass)', ...T.control, fontWeight: 500 }}>
@@ -84,7 +85,7 @@ function RunButton() {
         aria-label={s.run ? `Stop ${name}` : undefined}
         // The full name, which the button may shorten, and the shortcut.
         title={s.run ? `Stop ${name}` : `Run ${name} · ⌥R`}
-        style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 8px 0 12px', height: '100%', whiteSpace: 'nowrap', ...TAB }}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 12px', height: '100%', whiteSpace: 'nowrap', ...TAB }}
       >
         <span style={{ display: 'flex', width: 10, justifyContent: 'center', color: C.text }}>{s.run ? I.stop(7) : I.play(10)}</span>
         {/* On a narrow window the name gives way first: at most 30% of it. */}
@@ -94,7 +95,7 @@ function RunButton() {
       </button>
       <span data-divider style={{ width: 1, height: 14, background: C.icon }} />
       {/* Not a menu: it opens the Skills tab, so it says so. */}
-      <button data-half title="Choose another skill" aria-label="Choose another skill" onClick={pick} style={{ padding: '0 10px', height: '100%', color: C.text2, display: 'flex', alignItems: 'center', ...T.control, fontWeight: 500 }}>
+      <button data-half title="Choose another skill" aria-label="Choose another skill" onClick={pick} style={{ padding: '0 12px 0 10px', height: '100%', color: C.text2, display: 'flex', alignItems: 'center', ...T.control, fontWeight: 500 }}>
         Change
       </button>
     </span>
@@ -655,10 +656,10 @@ const MODE_HINT: Record<SkillMode, string> = {
   fix: 'Your agent fixes what it finds during a run.',
 }
 
-const COLOR_NAME: Record<SkillColor, string> = { blue: 'Blue', indigo: 'Indigo', purple: 'Purple', pink: 'Pink', teal: 'Teal', brown: 'Brown' }
+const COLOR_NAME: Record<SkillColor, string> = { cyan: 'Cyan', indigo: 'Indigo', magenta: 'Magenta' }
 
 /**
- * The skill's pin colour: severity's (red, orange, indigo) or one of its own.
+ * The skill's pin colour: severity's (red, orange, yellow) or one of its own.
  * One ring travels to the pick, like the tabs' background: 200ms ease-in-out
  * on transform, as a CSS transition, so a second pick mid-way turns round from
  * where it is. Placed without motion on first paint, from the keyboard and
@@ -671,7 +672,7 @@ const RING = 24
 const DOT = 20
 function SkillColorPick({ value, onChange }: { value?: SkillColor; onChange: (c: SkillColor | undefined) => void }) {
   const opts: [SkillColor | undefined, string, string][] = [
-    [undefined, 'By severity', `conic-gradient(${C.red} 0 120deg, ${C.orange} 0 240deg, ${C.purple} 0)`],
+    [undefined, 'By severity', `conic-gradient(${C.red} 0 120deg, ${C.orange} 0 240deg, ${C.yellow} 0)`],
     ...(Object.keys(SKILL_HUE) as SkillColor[]).map((c): [SkillColor, string, string] => [c, COLOR_NAME[c], SKILL_HUE[c]]),
   ]
   const at = Math.max(0, opts.findIndex(([c]) => c === value))

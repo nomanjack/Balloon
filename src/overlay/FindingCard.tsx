@@ -41,7 +41,25 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
   const firstLen = useRef(f.thread.length).current
   const sentAtStart = useRef(!!f.replySent).current
   const input = useRef<HTMLInputElement>(null)
+  const card = useRef<HTMLDivElement>(null)
   const lastFocus = useRef(s.replyFocus)
+  // The agent's answer grows out of its typing bubble: the bubble stays where
+  // the dots were and only the words fade in, so nothing blinks out between.
+  const typing = s.typingId === f.id
+  const wasTyping = useRef(typing)
+  const grown = useRef(new Set<number>())
+  const last = f.thread.length - 1
+  if (wasTyping.current && !typing && last >= firstLen && f.thread[last].from === 'agent') grown.current.add(last)
+  useLayoutEffect(() => {
+    wasTyping.current = typing
+  }, [typing])
+  // Esc folds the thread away: focus goes back to Reply, where it came from.
+  const [refocus, setRefocus] = useState(false)
+  useEffect(() => {
+    if (!refocus) return
+    setRefocus(false)
+    ;[...(card.current?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Reply')?.focus({ preventScroll: true })
+  }, [refocus])
 
   useEffect(() => {
     if (s.replyFocus !== lastFocus.current && s.selectedId === f.id) {
@@ -79,6 +97,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
     reply(f.id, text)
     setDraft('')
   }
+  const lastYours = [...f.thread].reverse().find((m) => m.from === 'you')
 
   const color = nodeColor(f, s.settings.skillColors)
   const fixed = f.status === 'fixed'
@@ -92,7 +111,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
   const gone = f.status !== 'fixed' && elementGone(f)
   return (
     // A pasted link or a long class name breaks anywhere rather than running off the edge.
-    <div data-card style={{ display: 'flex', flexDirection: 'column', height: detail ? '100%' : undefined, overflowWrap: 'anywhere' }}>
+    <div ref={card} data-card style={{ display: 'flex', flexDirection: 'column', height: detail ? '100%' : undefined, overflowWrap: 'anywhere' }}>
       <div style={detail ? { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column', padding: '0 20px 12px 16px', // Arrow keys swap the detail outright; a click fades it in briefly.
           animation: via.key ? undefined : `ov-section-in 100ms ${EASE_OUT} both` } : { display: 'flex', flexDirection: 'column' }}>
       {/* Header: source left, selector right (the title already names the rule).
@@ -147,15 +166,24 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
         <div style={{ display: 'flex', flexDirection: 'column', gap: SP.item, paddingTop: SP.block, borderTop: `1px solid ${C.hairline}` }}>
           {/* In the popup the messages scroll inside it, so the reply field and
               Send never fall below the window or behind the notch. */}
-          <ThreadBox on={!detail} newest={`${f.thread.length}|${s.typingId === f.id}`}>
+          <ThreadBox on={!detail} newest={`${f.thread.length}|${typing}`}>
           {f.thread.map((m, i) => (
-            <div key={i} style={{ alignSelf: m.from === 'you' ? 'flex-end' : 'flex-start', maxWidth: '85%', padding: '6px 12px', borderRadius: 12, background: m.from === 'you' ? C.primary : C.fill, color: m.from === 'you' ? C.onPrimary : C.text, ...T.control, lineHeight: '18px', animation: i >= firstLen ? 'ov-row-in .2s ease' : undefined }}>
-              {m.text}
+            // 28px for one line, rounded like the field and buttons under it.
+            <div key={i} style={{ ...BUBBLE, alignSelf: m.from === 'you' ? 'flex-end' : 'flex-start', background: m.from === 'you' ? C.primary : C.fill, color: m.from === 'you' ? C.onPrimary : C.text, animation: i >= firstLen && !grown.current.has(i) ? 'ov-row-in .2s ease' : undefined }}>
+              {grown.current.has(i) ? <span style={{ animation: `ov-section-in 150ms ${EASE_OUT} both` }}>{m.text}</span> : m.text}
             </div>
           ))}
-          {s.typingId === f.id && <Typing />}
+          {typing && <Typing />}
           </ThreadBox>
           {!s.agent && <span style={{ ...T.meta, color: C.text3 }}>Replies send once an agent connects.</span>}
+          {f.replyFailed && lastYours && (
+            <span style={{ ...T.meta, color: C.text2 }}>
+              <Status color={C.red} ink={C.text2}>Couldn’t reach your agent</Status> ·{' '}
+              <button style={{ ...T.meta, ...LINK }} onClick={() => reply(f.id, lastYours.text, true)}>
+                Send again
+              </button>
+            </span>
+          )}
           {/* Your agent answers when it next checks Overlay: say so, rather than show dots for nothing. */}
           {s.agent && f.replySent && s.typingId !== f.id && (
             <Fold arriving={!sentAtStart}>
@@ -177,14 +205,18 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
                 if (e.key === 'Escape') {
                   e.stopPropagation()
                   if (draft) setDraft('')
-                  else setThreadOpen(false)
+                  else {
+                    setThreadOpen(false)
+                    setRefocus(true)
+                  }
                 }
               }}
               placeholder="Message your agent…"
               aria-label="Reply"
               style={{ flex: 1, minWidth: 0, height: 28, borderRadius: R.chip, background: C.fill, border: 0, padding: '0 12px', ...T.control, outline: 'none' }}
             />
-            <Btn kind="primary" submit disabled={!draft.trim()} label="Send">
+            {/* Glass, not filled: Fix stays the one filled button on the card. */}
+            <Btn kind="secondary" submit disabled={!draft.trim()} label="Send">
               Send
             </Btn>
           </form>
@@ -219,11 +251,12 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
               </span>
             ) : (
               // Every label in one cell, so the button never changes width and
-              // Reply stays put. Sent: waiting for your agent to pick it up. Fixing…: it has.
+              // Reply stays put. While waiting (for your agent to pick it up,
+              // then for the fix) it turns a ring inside Fix's own width.
               <Hold
-                all={s.agent ? ['Fix', 'Sent', 'Fixing…', ...(f.fixError ? ['Try again'] : [])] : ['Copy prompt', 'Copied', 'Copy failed']}
+                all={s.agent ? ['Fix', 'Waiting for your agent…', 'Fixing…', ...(f.fixError ? ['Try again'] : [])] : ['Copy prompt', 'Copied', 'Copy failed']}
               >
-                {fixing ? (f.queued ? 'Sent' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
+                {fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
               </Hold>
             )}
           </Btn>
@@ -291,22 +324,32 @@ function ThreadBox({ on, newest, children }: { on: boolean; newest: string; chil
       window.removeEventListener('resize', fit)
     }
   }, [on]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Newest in view. In the popup the box scrolls; in the panel the pane does,
+  // and only for a message that arrives while you're there, never on opening.
+  const seen = useRef(newest)
   useLayoutEffect(() => {
     const box = fade.ref.current
-    if (on && box) box.scrollTop = box.scrollHeight
+    if (!box) return
+    if (on) box.scrollTop = box.scrollHeight
+    else if (seen.current !== newest) box.lastElementChild?.scrollIntoView({ block: 'nearest' })
+    seen.current = newest
   }, [on, newest]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!on) return <>{children}</>
+  // A log: screen readers hear each new message (and the agent starting to reply).
   return (
-    <div ref={fade.ref} style={{ display: 'flex', flexDirection: 'column', gap: SP.item, overflowY: 'auto', maxHeight: max, ...fade.style }}>
+    <div ref={fade.ref} role="log" aria-live="polite" aria-label="Messages" style={{ display: 'flex', flexDirection: 'column', gap: SP.item, ...(on ? { overflowY: 'auto', maxHeight: max, ...fade.style } : null) }}>
       {children}
     </div>
   )
 }
 
+/** A message bubble: one line is 28px, like the field and buttons under it. */
+const BUBBLE = { maxWidth: '85%', padding: '5px 12px', borderRadius: R.chip, ...T.control, lineHeight: '18px' } as const
+
 /** Three dots in the agent's bubble while its reply is on the way. */
 function Typing() {
   return (
-    <div aria-label="Agent is replying" style={{ alignSelf: 'flex-start', display: 'flex', gap: 4, padding: '12px', borderRadius: 12, background: C.fill, animation: `ov-row-in 200ms ${EASE_OUT}` }}>
+    // As tall as a one-line message (11 + 6 + 11), so its answer takes its place without a jump.
+    <div role="status" aria-label="Your agent is replying" style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4, padding: '11px 12px', borderRadius: R.chip, background: C.fill, animation: `ov-row-in 200ms ${EASE_OUT}` }}>
       {[0, 1, 2].map((i) => (
         // Quicker, and uneven gaps (0, 90, 150ms): reads as busier, less mechanical.
         <span key={i} style={{ width: 6, height: 6, borderRadius: '50%', background: C.text3, animation: `ov-breathe .9s ease-in-out ${[0, 0.09, 0.15][i]}s infinite` }} />

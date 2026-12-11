@@ -533,7 +533,7 @@ export interface Api {
   fix: (id: string) => void
   fixAll: () => void
   /** Your message on a finding's thread: to your agent when connected. */
-  reply: (id: string, text: string) => void
+  reply: (id: string, text: string, again?: boolean) => void
   copyText: (text: string) => Promise<boolean>
   retryFailed: () => void
   connect: () => void

@@ -194,14 +194,15 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
   }, [])
   // Your message on a finding. Connected: it goes to your agent, which answers
   // when it next checks Overlay. Otherwise the prototype's canned answer.
-  const reply = useCallback((id: string, text: string) => {
+  // `again`: the same message, sent again after it failed; it's already in the thread.
+  const reply = useCallback((id: string, text: string, again?: boolean) => {
     const f = sRef.current.findings.find((x) => x.id === id)
     if (!f) return
-    d({ type: 'reply', id, from: 'you', text })
+    if (!again) d({ type: 'reply', id, from: 'you', text })
     if (link.current.on) {
-      d({ type: 'finding', id, patch: { replySent: true } })
+      d({ type: 'finding', id, patch: { replySent: true, replyFailed: false } })
       sendReply(f, text).then((ok) => {
-        if (!ok) d({ type: 'finding', id, patch: { replySent: false } })
+        if (!ok) d({ type: 'finding', id, patch: { replySent: false, replyFailed: true } })
       })
       return
     }

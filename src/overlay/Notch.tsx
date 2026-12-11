@@ -22,10 +22,11 @@ export interface Message {
 }
 
 export function messageFor(s: State): Message | null {
-  const connecting = { kind: 'connect' as const, all: ['Connect', 'Retry', 'Reconnect', 'Connecting…'], busy: s.agentConnecting }
+  // Each of Connect, Retry and Reconnect holds only its own width: they never swap in place.
+  const connecting = (label: string) => ({ kind: 'connect' as const, label: s.agentConnecting ? 'Connecting…' : label, all: [label], busy: s.agentConnecting, style: 'primary' as const })
   // Stays up while connecting, so pressing Connect has an answer.
-  if (s.flash === 'noagent' || s.agentConnecting) return { id: 'noagent', dot: C.orange, text: 'Connect your agent to run skills', action: { ...connecting, label: s.agentConnecting ? 'Connecting…' : 'Connect', style: 'primary' } }
-  if (s.flash === 'connectFailed') return { id: 'connectFailed', dot: C.red, text: 'Couldn’t connect', action: { ...connecting, label: 'Retry', style: 'primary' } }
+  if (s.flash === 'noagent' || s.agentConnecting) return { id: 'noagent', dot: C.orange, text: 'Connect your agent to run skills', action: connecting('Connect') }
+  if (s.flash === 'connectFailed') return { id: 'connectFailed', dot: C.red, text: 'Couldn’t connect', action: connecting('Retry') }
   if (s.run) return null
   // Dismissed from a pin with the panel closed: Undo has to live here.
   if (s.undo) return { id: 'undo', dot: N.idle, muted: true, text: 'Finding dismissed', action: { kind: 'undo', label: 'Undo', style: 'link' } }
@@ -37,7 +38,7 @@ export function messageFor(s: State): Message | null {
     const n = s.finishedNew
     const r = s.runResult
     const failed = r?.failed.length ?? 0
-    if (r?.stopped === 'agent' && !s.agent) return { id: 'lost', dot: C.orange, text: 'Agent disconnected', action: { ...connecting, label: 'Reconnect', style: 'primary' } }
+    if (r?.stopped === 'agent' && !s.agent) return { id: 'lost', dot: C.orange, text: 'Agent disconnected', action: connecting('Reconnect') }
     const found = (k: number) => `${k} new ${k === 1 ? 'finding' : 'findings'}`
     if (r?.stopped === 'you') return { id: 'stopped', dot: N.idle, text: n ? `Stopped · ${found(n)}` : 'Run stopped' }
     // Every skill failed: say so, and when.

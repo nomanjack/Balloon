@@ -99,12 +99,10 @@ export const C = {
   purple: 'var(--ov-purple)',
   // Suggestions: a light yellow. Marks only; text on it is dark (onMark).
   yellow: 'var(--ov-yellow)',
-  // Skill colours (picked per skill, for its pins and dots only).
-  blue: 'var(--ov-blue)',
-  violet: 'var(--ov-violet)',
-  pink: 'var(--ov-pink)',
-  teal: 'var(--ov-teal)',
-  brown: 'var(--ov-brown)',
+  // Skill colours (picked per skill, for its pins and dots only): the Vivid set.
+  cyan: 'var(--ov-cyan)',
+  indigo: 'var(--ov-indigo)',
+  magenta: 'var(--ov-magenta)',
   onHue: MONO[0],
 }
 
@@ -114,20 +112,21 @@ export const TIP_SHADOW = 'var(--ov-tip-shadow)'
 /** Text that does something inside a line of text. The underline only shows on hover. */
 export const LINK = { color: C.text, textDecorationLine: 'underline', textDecorationColor: 'transparent', textUnderlineOffset: 3 } as const
 
-// Apple HIG system colours: Green, Red, Orange, Indigo (default contrast), plus
-// Blue, Purple, Pink, Teal and Brown for skill colours.
+// Apple HIG system colours: Green, Red, Orange, Indigo (default contrast). Skill
+// colours are the Vivid set (/options/skills, D): high chroma so pins hold up
+// on busy, colourful pages, with hues kept clear of severity's red to yellow.
 const HUE = {
-  light: '--ov-green:#34C759; --ov-red:#FF383C; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-blue:#0088FF; --ov-violet:#CB30E0; --ov-pink:#FF2D55; --ov-teal:#00C3D0; --ov-brown:#AC7F5E;',
-  dark: '--ov-green:#30D158; --ov-red:#FF4245; --ov-orange:#FF9230; --ov-purple:#6D7CFF; --ov-yellow:#FFE16B; --ov-blue:#0091FF; --ov-violet:#DB34F2; --ov-pink:#FF375F; --ov-teal:#00D2E0; --ov-brown:#B78A66;',
+  light: '--ov-green:#34C759; --ov-red:#FF383C; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-cyan:oklch(0.65 0.16 215); --ov-indigo:oklch(0.55 0.24 275); --ov-magenta:oklch(0.6 0.25 330);',
+  dark: '--ov-green:#30D158; --ov-red:#FF4245; --ov-orange:#FF9230; --ov-purple:#6D7CFF; --ov-yellow:#FFE16B; --ov-cyan:oklch(0.75 0.15 215); --ov-indigo:oklch(0.66 0.22 275); --ov-magenta:oklch(0.7 0.23 330);',
 }
 // Readable versions of each hue, checked to WCAG AA (4.5:1) on the panel:
-// --ov-on-X is the numeral on a pin or dot of that hue (dark, except light
-// Indigo, where white reads better), and --ov-X-ink is the hue as text, mixed
+// --ov-on-X is the numeral on a pin or dot of that hue (dark, except on the
+// light theme's Indigo, Vivid indigo and Vivid magenta, where white reads better), and --ov-X-ink is the hue as text, mixed
 // toward the ink only as far as it needs (light yellow most, dark not at all).
-const INK_MIX = { light: { green: 60, red: 75, orange: 60, purple: 75, yellow: 45, blue: 75, violet: 75, pink: 75, teal: 60, brown: 75 }, dark: { green: 75, red: 75, orange: 75, purple: 75, yellow: 75, blue: 75, violet: 75, pink: 75, teal: 75, brown: 75 } }
+const INK_MIX = { light: { green: 60, red: 75, orange: 60, purple: 75, yellow: 45, cyan: 60, indigo: 75, magenta: 75 }, dark: { green: 75, red: 75, orange: 75, purple: 75, yellow: 75, cyan: 75, indigo: 75, magenta: 75 } }
 const readable = (t: 'light' | 'dark') =>
   Object.entries(INK_MIX[t])
-    .map(([h, p]) => `--ov-on-${h}:${t === 'light' && h === 'purple' ? MONO[0] : MONO[900]}; --ov-${h}-ink:color-mix(in srgb, var(--ov-${h}) ${p}%, ${t === 'light' ? MONO[900] : MONO[0]});`)
+    .map(([h, p]) => `--ov-on-${h}:${t === 'light' && (h === 'purple' || h === 'indigo' || h === 'magenta') ? MONO[0] : MONO[900]}; --ov-${h}-ink:color-mix(in srgb, var(--ov-${h}) ${p}%, ${t === 'light' ? MONO[900] : MONO[0]});`)
     .join(' ')
 HUE.light += readable('light')
 HUE.dark += readable('dark')
@@ -276,7 +275,7 @@ export const M = {
 export const SEV_COLOR = { error: C.red, warning: C.orange, suggestion: C.yellow } as const
 /** Text on a filled mark: light yellow is too light for white. */
 /** The swatches a skill can pick, in order. */
-export const SKILL_HUE = { blue: C.blue, indigo: C.purple, purple: C.violet, pink: C.pink, teal: C.teal, brown: C.brown } as const
+export const SKILL_HUE = { cyan: C.cyan, indigo: C.indigo, magenta: C.magenta } as const
 /** A finding's node colour: its skill's colour if it has one, else its severity's. */
 // Picked per skill name, so copies of a skill in other folders share it.
 export const nodeColor = (f: { severity: keyof typeof SEV_COLOR; sourceName: string }, colors: Partial<Record<string, keyof typeof SKILL_HUE>>) => {

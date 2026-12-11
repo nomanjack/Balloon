@@ -202,6 +202,7 @@ export const SCENARIOS: Scenario[] = [
   { id: 'popup-gone', group: 'Alerts', title: 'Element gone (popup)', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'addFindings', items: [GONE] }); await x.wait(50); x.api.d({ type: 'popup', id: GONE.id }) } },
   { id: 'findings-other-pages', group: 'Alerts', title: 'Findings on another page', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'addFindings', items: [...findingsForSkill({ id: x.skill(1), name: 'emil-design-eng' }), ...OTHER_PAGE] }); x.open('findings') } },
   { id: 'popup-typing', group: 'Alerts', title: 'Agent replying', size: 'panel', run: (x) => popup(x, (id) => { x.api.d({ type: 'reply', id, from: 'you', text: 'Why this colour?' }); x.api.d({ type: 'typing', id }) }) },
+  { id: 'popup-reply-failed', group: 'Alerts', title: 'Reply didn’t reach the agent', size: 'panel', run: (x) => popup(x, (id) => { x.api.d({ type: 'reply', id, from: 'you', text: 'Why this colour?' }); x.api.d({ type: 'finding', id, patch: { replyFailed: true } }) }) },
 ]
 
 /** Sets up FRAME_STATE once the overlay is ready, then leaves it alone. */

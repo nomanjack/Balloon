@@ -1,51 +1,36 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { C, EASE_OUT, EIO, LINK, MONO, PRESS, R, SLOW, SP, T, TAB, inkOf, onMark, reduced } from './tokens'
-import type { CentralIconBaseProps } from '@central-icons-react/round-outlined-radius-2-stroke-2/CentralIconBase'
-import { IconBulletList } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconBulletList'
-import { IconLayoutGrid2 } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconLayoutGrid2'
-import { IconGlobe } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconGlobe'
-import { IconExpand45 } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconExpand45'
-import { IconMinimize45 } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconMinimize45'
-import { IconSettingsSliderHor } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconSettingsSliderHor'
-import { IconChevronDownMedium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconChevronDownMedium'
-import { IconChevronRightMedium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconChevronRightMedium'
-import { IconChevronLeftMedium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconChevronLeftMedium'
-import { IconCheckmark1Medium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconCheckmark1Medium'
-import { IconMagnifyingGlass } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconMagnifyingGlass'
-import { IconSquareBehindSquare1 } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconSquareBehindSquare1'
-import { IconCrossMedium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconCrossMedium'
-import { IconFolder1 } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconFolder1'
-import { IconArrowUpRight } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconArrowUpRight'
-import { IconPlay as IconPlayFilled } from '@central-icons-react/round-filled-radius-2-stroke-2/IconPlay'
-import { IconStop as IconStopFilled } from '@central-icons-react/round-filled-radius-2-stroke-2/IconStop'
+import {
+  ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Folder, Globe,
+  LayoutGrid, List, Play, Search, Shrink, Sliders, Stop, X,
+} from 'kubai-icons-react/line'
 
-// ── Icons: Central Icons, round outlined, 2px radius, 2px stroke ───────────
-// Play and Stop come from the filled set of the same family: at 7–10px an
-// outlined triangle or square thins to a hairline. Medium chevrons, check and
-// cross match the glyph extents of the hand-drawn icons they replace, so
-// sizes and optical alignment are unchanged. All render in currentColor and
-// are aria-hidden by default.
-const ic = (Icon: React.ComponentType<CentralIconBaseProps>, def: number) => (s = def) => <Icon size={s} />
+// ── Icons: Kubai Icons, line style (MIT), 24 grid, 2px rounded stroke ───────
+// Play and Stop use the filled variant: at 7–10px an outline thins to a
+// hairline. trigger="none" keeps every glyph still; Kubai's hover motion
+// would break the panel's motion rules. All render in currentColor and are
+// aria-hidden by default.
+const ic = (Icon: typeof List, def: number, variant?: 'fill') => (s = def) => <Icon size={s} trigger="none" variant={variant} />
 export const I = {
-  findings: ic(IconBulletList, 16),
-  skills: ic(IconLayoutGrid2, 16),
-  registry: ic(IconGlobe, 16),
-  expand: ic(IconExpand45, 15),
-  compact: ic(IconMinimize45, 15),
-  settings: ic(IconSettingsSliderHor, 16),
-  chevDown: ic(IconChevronDownMedium, 12),
-  chevRight: ic(IconChevronRightMedium, 12),
-  back: ic(IconChevronLeftMedium, 14),
-  play: ic(IconPlayFilled, 10),
-  // The filled square spans 18 of 24 units; callers pass the old full-bleed size, so scale it up.
-  stop: (s = 8) => <IconStopFilled size={Math.round((s * 24) / 18)} />,
-  check: ic(IconCheckmark1Medium, 12),
-  search: ic(IconMagnifyingGlass, 14),
-  copy: ic(IconSquareBehindSquare1, 12),
-  close: ic(IconCrossMedium, 12),
-  folder: ic(IconFolder1, 12),
-  external: ic(IconArrowUpRight, 12),
+  findings: ic(List, 16),
+  skills: ic(LayoutGrid, 16),
+  registry: ic(Globe, 16),
+  expand: ic(Expand, 15),
+  compact: ic(Shrink, 15),
+  settings: ic(Sliders, 16),
+  chevDown: ic(ChevronDown, 12),
+  chevRight: ic(ChevronRight, 12),
+  back: ic(ChevronLeft, 14),
+  play: ic(Play, 10, 'fill'),
+  // The square spans 16 of 24 units; callers pass the old full-bleed size, so scale it up.
+  stop: (s = 8) => <Stop size={Math.round((s * 24) / 16)} trigger="none" variant="fill" />,
+  check: ic(Check, 12),
+  search: ic(Search, 14),
+  copy: ic(Copy, 12),
+  close: ic(X, 12),
+  folder: ic(Folder, 12),
+  external: ic(ArrowUpRight, 12),
 }
 
 /** Drop undefined keys so optional overrides don't wipe defaults. */
@@ -402,48 +387,45 @@ export function Status({ color, ink, children }: { color: string; ink?: string; 
 }
 
 /**
- * A label that changes in place. Every label it can show is laid out in the
- * same cell, so the control is always as wide as the longest and never shifts
- * its neighbours.
+ * A label that changes in place. The labels it can switch to are laid out in
+ * the same cell, so the control keeps one width and never shifts its
+ * neighbours. A waiting label ("Connecting…", "Fixing…") takes no room: it
+ * shows as a small turning ring inside the resting label's width, so a button
+ * keeps the same side padding as every other button. List only the labels
+ * this control can actually switch to, or the widest one pads the rest.
  */
-export function Hold({ all, children, align = 'center', busy }: { all: string[]; children: string; align?: 'center' | 'end'; busy?: boolean }) {
-  // Every label stacked in one cell: the widest sets the width, so a swap never
-  // moves anything. The old word goes in 100ms; the new one sharpens from 2px
-  // of blur and 97% in 160ms. Waiting turns a small, quick ring where the
-  // ellipsis was (about the same width).
+export function Hold({ all, children, align = 'center' }: { all: string[]; children: string; align?: 'center' | 'end'; busy?: boolean }) {
+  // The old word goes in 100ms; the new one sharpens from 2px of blur and 97%
+  // in 160ms.
   const rm = reduced()
+  const labels = [...new Set([...all, children])]
+  const waits = (l: string) => l.endsWith('…') && labels.some((x) => !x.endsWith('…'))
   return (
     <span style={{ display: 'inline-grid', verticalAlign: 'top', justifyItems: align, textDecoration: 'inherit' }}>
-      {[...new Set([...all, children])].map((l) => {
+      {labels.map((l) => {
         const on = l === children
         const ms = on ? (rm ? 150 : 160) : 100
+        const fade = {
+          gridArea: '1 / 1',
+          opacity: on ? 1 : 0,
+          filter: on || rm ? 'blur(0px)' : 'blur(2px)',
+          transform: on || rm ? 'none' : 'scale(.97)',
+          transition: `opacity ${ms}ms ${EASE_OUT}, filter ${ms}ms ${EASE_OUT}, transform ${ms}ms ${EASE_OUT}`,
+        } as const
+        if (waits(l))
+          return (
+            // No width of its own: the ring centres on the cell the other labels set.
+            <span key={l} aria-hidden={!on} style={{ ...fade, width: 0, justifySelf: 'center', alignSelf: 'center', display: 'flex', justifyContent: 'center' }}>
+              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{l}</span>
+              <span
+                aria-hidden
+                style={{ flex: '0 0 10px', width: 10, height: 10, borderRadius: '50%', border: '1.5px solid color-mix(in srgb, currentColor 30%, transparent)', borderTopColor: 'currentColor', animation: on ? 'ov-spin .6s linear infinite' : undefined }}
+              />
+            </span>
+          )
         return (
-          <span
-            key={l}
-            aria-hidden={!on}
-            style={{
-              gridArea: '1 / 1',
-              textDecoration: 'inherit',
-              whiteSpace: 'nowrap',
-              opacity: on ? 1 : 0,
-              filter: on || rm ? 'blur(0px)' : 'blur(2px)',
-              transform: on || rm ? 'none' : 'scale(.97)',
-              transition: `opacity ${ms}ms ${EASE_OUT}, filter ${ms}ms ${EASE_OUT}, transform ${ms}ms ${EASE_OUT}`,
-            }}
-          >
-            {on && busy && l.endsWith('…') ? (
-              // The ellipsis keeps its room (so the width can't change); the ring turns over it.
-              <span style={{ position: 'relative' }}>
-                {l.slice(0, -1)}
-                <span style={{ visibility: 'hidden' }}>…</span>
-                <span
-                  aria-hidden
-                  style={{ position: 'absolute', right: 0, top: '50%', width: 10, height: 10, marginTop: -5, borderRadius: '50%', border: '1.5px solid color-mix(in srgb, currentColor 30%, transparent)', borderTopColor: 'currentColor', animation: 'ov-spin .6s linear infinite' }}
-                />
-              </span>
-            ) : (
-              l
-            )}
+          <span key={l} aria-hidden={!on} style={{ ...fade, textDecoration: 'inherit', whiteSpace: 'nowrap' }}>
+            {l}
           </span>
         )
       })}
