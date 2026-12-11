@@ -1,4 +1,6 @@
-# Overlay v1 — UI prototype
+# Balloon — UI prototype
+
+Named after Balloon Help from System 7: point at anything and it tells you about that exact element.
 
 Clickable prototype of every surface in `PROTOTYPE.md`. Overlay has no checks of its own: findings come only from skills you run, through your agent. Fix, replies and skill runs can go to a real agent (below). Without one, everything runs on mocked data.
 
