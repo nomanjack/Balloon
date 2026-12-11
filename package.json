@@ -8,8 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@central-icons-react/round-filled-radius-2-stroke-2": "^1.2.73",
-    "@central-icons-react/round-outlined-radius-2-stroke-2": "^1.2.73",
+    "kubai-icons-react": "0.23.1",
     "next": "^15.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

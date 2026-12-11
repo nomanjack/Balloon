@@ -3,16 +3,7 @@
 // Static mocks only: nothing here ships. Pick a letter per section.
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { C, GLOBAL_CSS, MONO, R, SP, T, TAB, tint, themeCSS, PANEL_W, RAIL_W } from '../../../src/overlay/tokens'
-import { IconMagnifyingGlass } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconMagnifyingGlass'
-import { IconCrossMedium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconCrossMedium'
-import { IconChevronLeftMedium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconChevronLeftMedium'
-import { IconSquareBehindSquare1 } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconSquareBehindSquare1'
-import { IconPlusMedium } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconPlusMedium'
-import { IconBulletList } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconBulletList'
-import { IconLayoutGrid2 } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconLayoutGrid2'
-import { IconGlobe } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconGlobe'
-import { IconSettingsSliderHor } from '@central-icons-react/round-outlined-radius-2-stroke-2/IconSettingsSliderHor'
-import { IconPlay } from '@central-icons-react/round-filled-radius-2-stroke-2/IconPlay'
+import { ChevronLeft, Copy, Globe, LayoutGrid, List, Play as PlayIcon, Plus, Search as SearchIcon, Sliders, X } from 'kubai-icons-react/line'
 
 type Theme = 'light' | 'dark'
 type Mode = 'flag' | 'comment' | 'fix'
@@ -44,7 +35,7 @@ const REG = [
 
 // ── Atoms ────────────────────────────────────────────────────────────────────
 
-const ic = (El: (p: { size?: number }) => ReactNode, s: number) => <El size={s} />
+const ic = (El: typeof List, s: number) => <El size={s} trigger="none" />
 const ROW_PAD = '7px 8px'
 const UNDER: CSSProperties = { textDecorationLine: 'underline', textDecorationColor: 'var(--opt-under)', textUnderlineOffset: 3, textDecorationThickness: 1 }
 
@@ -54,11 +45,11 @@ function Rail({ on }: { on: Section }) {
   )
   return (
     <div style={{ width: RAIL_W, flex: `0 0 ${RAIL_W}px`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '12px 0', boxShadow: `inset -1px 0 0 ${C.hairline}` }}>
-      {b('skills', ic(IconLayoutGrid2, 16))}
-      {b('findings', ic(IconBulletList, 16))}
-      {b('registry', ic(IconGlobe, 16))}
+      {b('skills', ic(LayoutGrid, 16))}
+      {b('findings', ic(List, 16))}
+      {b('registry', ic(Globe, 16))}
       <span style={{ flex: 1 }} />
-      {b('settings', ic(IconSettingsSliderHor, 16))}
+      {b('settings', ic(Sliders, 16))}
     </div>
   )
 }
@@ -107,7 +98,7 @@ function Header({ children, right }: { children: ReactNode; right?: ReactNode })
 function Search({ value, placeholder, onChange }: { value: string; placeholder: string; onChange?: (v: string) => void }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, borderRadius: R.row, background: C.fill, padding: '0 4px 0 8px', color: C.text3 }}>
-      {ic(IconMagnifyingGlass, 13)}
+      {ic(SearchIcon, 13)}
       <input
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
@@ -117,7 +108,7 @@ function Search({ value, placeholder, onChange }: { value: string; placeholder: 
       />
       {value && (
         <button className="opt-x" aria-label="Clear search" onClick={() => onChange?.('')} style={{ width: 24, height: 24, borderRadius: 7, display: 'grid', placeItems: 'center', color: C.text3, background: 'transparent', border: 0, cursor: 'pointer' }}>
-          {ic(IconCrossMedium, 12)}
+          {ic(X, 12)}
         </button>
       )}
     </div>
@@ -128,7 +119,7 @@ function Search({ value, placeholder, onChange }: { value: string; placeholder: 
 function Run({ name }: { name: string }) {
   return (
     <button className="opt-run" aria-label={`Run ${name}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 26, padding: '0 10px', borderRadius: 8, border: 0, background: 'transparent', color: C.text, cursor: 'pointer', ...T.control, fontFamily: 'inherit' }}>
-      <IconPlay size={10} /> Run
+      <PlayIcon size={10} trigger="none" variant="fill" /> Run
     </button>
   )
 }
@@ -255,7 +246,7 @@ function NoMatch({ q, variant }: { q: string; variant: 'center' | 'left' | 'row'
   if (variant === 'row')
     return (
       <div className="opt-row" style={{ display: 'flex', alignItems: 'center', gap: SP.item, padding: ROW_PAD, borderRadius: R.row }}>
-        <span style={{ color: C.text3, display: 'grid', placeItems: 'center', width: 16 }}>{ic(IconGlobe, 14)}</span>
+        <span style={{ color: C.text3, display: 'grid', placeItems: 'center', width: 16 }}>{ic(Globe, 14)}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Search skills.sh for “{q}”</div>
           <Sub>None of your installed skills match</Sub>
@@ -386,7 +377,7 @@ function ColorPick({ value, onChange, size = 22 }: { value: string | null; onCha
     <div role="radiogroup" aria-label="Pin colour" style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
       {sw(null, 'none', 'Severity colours')}
       {PRESETS.map((c, i) => sw(c, `p${i}`, ['Blue', 'Teal', 'Violet'][i]))}
-      {sw(custom, 'custom', 'Custom colour', custom ? null : ic(IconPlusMedium, 12))}
+      {sw(custom, 'custom', 'Custom colour', custom ? null : ic(Plus, 12))}
     </div>
   )
 }
@@ -411,7 +402,7 @@ function PageHead({ title, sub, right }: { title: string; sub?: string; right?: 
   return (
     <div style={{ padding: '12px 12px 0', flex: '0 0 auto' }}>
       <button className="opt-quiet" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 24, padding: '0 8px 0 4px', marginLeft: 2, border: 0, borderRadius: 7, background: 'transparent', color: C.text3, cursor: 'pointer', ...T.control, fontFamily: 'inherit' }}>
-        {ic(IconChevronLeftMedium, 14)} Skills
+        {ic(ChevronLeft, 14)} Skills
       </button>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: SP.item, padding: '6px 8px 0' }}>
         <div style={{ minWidth: 0 }}>
@@ -433,7 +424,7 @@ function PathLine({ label = true }: { label?: boolean }) {
       {label && <span style={{ color: C.text3, flexShrink: 0 }}>Path</span>}
       <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: C.text3, textAlign: label ? 'right' : 'left' }} title={PATH}>{PATH_SHORT}</span>
       <button className="opt-quiet" aria-label="Copy path" title="Copy path" style={{ width: 24, height: 24, display: 'grid', placeItems: 'center', border: 0, borderRadius: 7, background: 'transparent', color: C.text3, cursor: 'pointer', flexShrink: 0 }}>
-        {ic(IconSquareBehindSquare1, 12)}
+        {ic(Copy, 12)}
       </button>
     </div>
   )
@@ -451,7 +442,7 @@ function DetailOptions() {
   )
   const rowStyle: CSSProperties = { padding: '12px 8px', display: 'flex', flexDirection: 'column', gap: SP.item }
   const lr: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: SP.part }
-  const run = <Btn kind="primary"><IconPlay size={10} /> Run</Btn>
+  const run = <Btn kind="primary"><PlayIcon size={10} trigger="none" variant="fill" /> Run</Btn>
   return (
     <>
       <Option letter="A" title="Rows with dividers, hint under the control" why="Label left, control right; the explanation wraps on its own full-width line under each row, so it never crowds the segmented control. Hint follows the chosen mode.">
@@ -601,7 +592,7 @@ function SwatchOptions() {
             ))}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <label style={{ position: 'relative', width: 30, height: 14, display: 'grid', placeItems: 'center', borderRadius: 7, boxShadow: `inset 0 0 0 1.5px ${C.icon}`, color: C.text3, cursor: 'pointer' }}>
-                {ic(IconPlusMedium, 10)}
+                {ic(Plus, 10)}
                 <input type="color" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Custom colour" style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
               </label>
               <span style={{ color: C.text3 }}>Custom (picker; hues near 25°–145° are nudged away)</span>

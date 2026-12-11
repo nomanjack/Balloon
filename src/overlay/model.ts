@@ -41,10 +41,12 @@ export interface Finding {
   fixError?: string
   /** The agent's one line on what it changed, once fixed. */
   fixNote?: string
-  /** Fixing, but still waiting for your agent to pick it up: the button says Sent. */
+  /** Fixing, but still waiting for your agent to pick it up: Fix turns a ring. */
   queued?: boolean
   /** Your latest reply is waiting for your agent to read it. */
   replySent?: boolean
+  /** Your latest reply never reached your agent: the thread offers to send it again. */
+  replyFailed?: boolean
   /** Window width (px) when it was found: some problems only exist at some widths. */
   width?: number
   /** The page it was found on, when that isn't this one. */
@@ -56,7 +58,7 @@ export type NewFinding = Omit<Finding, 'n' | 'createdAt' | 'status' | 'thread'> 
 export type SkillTag = 'new' | 'missing' | 'error'
 
 /** A skill's own colour for its pins and dots. Unset: they follow severity. */
-export type SkillColor = 'blue' | 'indigo' | 'purple' | 'pink' | 'teal' | 'brown'
+export type SkillColor = 'cyan' | 'indigo' | 'magenta'
 
 export interface Skill {
   id: string
