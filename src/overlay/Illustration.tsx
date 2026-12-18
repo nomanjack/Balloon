@@ -1,55 +1,35 @@
 'use client'
-// Painted pictures for empty and start screens (picked from /options/illustrations, E).
-// Each screen has its own pair of Apple system swatches; red, orange, yellow and
-// pink stay out because they read as severity. A picture paints itself in the
-// first time it shows on a page load; after that, and from review frames or
-// with reduced motion, it's the finished picture.
+// Painted pictures for empty and start screens, one PNG per screen and theme
+// (1008×600, shown at 168×100 so they stay crisp on any display).
 import { useEffect, useRef, useState } from 'react'
-import { FRAME, MONO, reduced } from './tokens'
-import { paint, paintIn, type Pal, type PaintOpts } from './paint'
-import { SCENES, type SceneId } from './scenes'
+import { MONO } from './tokens'
 import { useOv } from './store'
+import firstLight from './illustrations/first-light.png'
+import firstDark from './illustrations/first-dark.png'
+import clearLight from './illustrations/clear-light.png'
+import clearDark from './illustrations/clear-dark.png'
+import noagentLight from './illustrations/noagent-light.png'
+import noagentDark from './illustrations/noagent-dark.png'
+import noskillsLight from './illustrations/noskills-light.png'
+import noskillsDark from './illustrations/noskills-dark.png'
+import nomatchLight from './illustrations/nomatch-light.png'
+import nomatchDark from './illustrations/nomatch-dark.png'
+import registryLight from './illustrations/registry-light.png'
+import registryDark from './illustrations/registry-dark.png'
 
-// Apple's system swatches, as in tokens.ts (HUE), per theme. Purple is Indigo.
-const SW = {
-  light: { blue: '#0088FF', purple: '#6155F5', violet: '#CB30E0', pink: '#FF2D55', teal: '#00C3D0', green: '#34C759', brown: '#AC7F5E' },
-  dark: { blue: '#0091FF', purple: '#6D7CFF', violet: '#DB34F2', pink: '#FF375F', teal: '#00D2E0', green: '#30D158', brown: '#B78A66' },
-}
-type Sw = keyof (typeof SW)['light']
-// Main colour paints the subject, the second one its detail (pins, plug, handle, label).
-const COMP: Record<SceneId, [Sw, Sw]> = {
-  first: ['blue', 'violet'],
-  clear: ['teal', 'green'],
-  noagent: ['purple', 'teal'],
-  noskills: ['brown', 'purple'],
-  nomatch: ['violet', 'blue'],
-  registry: ['green', 'blue'],
-}
-const mixHex = (a: string, b: string, k: number) => {
-  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16)
-  return '#' + [0, 1, 2].map((i) => Math.round(ch(a, i) * (1 - k) + ch(b, i) * k).toString(16).padStart(2, '0')).join('')
-}
-export function compPal(id: SceneId, theme: 'light' | 'dark'): Pal {
-  const sw = SW[theme]
-  const [m, x] = COMP[id]
-  const panel = theme === 'dark' ? MONO[900] : MONO[0]
-  const main = sw[m]
-  const second = sw[x]
-  return {
-    faint: mixHex(main, panel, theme === 'dark' ? 0.62 : 0.68),
-    soft: main,
-    mid: mixHex(main, '#000000', theme === 'dark' ? 0 : 0.22),
-    ink: mixHex(second, '#000000', theme === 'dark' ? 0 : 0.12),
-    accent: second,
-    good: sw.green,
-    ring: panel,
-    paper: panel,
-  }
-}
+export type SceneId = 'first' | 'clear' | 'noagent' | 'noskills' | 'nomatch' | 'registry'
 
-export const ILLO = { w: 168, h: 100, drawMs: 2400 }
-const OPTS: PaintOpts = { grid: 6, len: 1.4, wid: 0.62, relief: 1.2, dry: 0.35, density: 0.85, variation: 0.2 }
-const drawn = new Set<SceneId>()
+// Next hands an image import over as an object, Vite as its URL.
+const url = (m: string | { src: string }) => (typeof m === 'string' ? m : m.src)
+const PICTURES: Record<SceneId, { light: string; dark: string }> = {
+  first: { light: url(firstLight), dark: url(firstDark) },
+  clear: { light: url(clearLight), dark: url(clearDark) },
+  noagent: { light: url(noagentLight), dark: url(noagentDark) },
+  noskills: { light: url(noskillsLight), dark: url(noskillsDark) },
+  nomatch: { light: url(nomatchLight), dark: url(nomatchDark) },
+  registry: { light: url(registryLight), dark: url(registryDark) },
+}
+const ILLO = { w: 168, h: 100 }
 
 /** The overlay's resolved theme, read from its own panel colour so "auto" follows the system. */
 function useTheme(ref: React.RefObject<HTMLElement | null>, pref: string) {
@@ -70,23 +50,11 @@ function useTheme(ref: React.RefObject<HTMLElement | null>, pref: string) {
 }
 
 export function Illustration({ scene }: { scene: SceneId }) {
-  const ref = useRef<HTMLCanvasElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   const dark = useTheme(ref, useOv().s.settings.theme)
-  useEffect(() => {
-    const el = ref.current
-    if (!el || dark === null) return
-    const pal = compPal(scene, dark ? 'dark' : 'light')
-    const draw = SCENES[scene].draw
-    if (!drawn.has(scene) && !FRAME && !reduced()) {
-      // Counted as drawn once it finishes, so a remount mid-way (or Strict Mode) draws it again.
-      const stop = paintIn(el, ILLO.w, ILLO.h, draw, pal, OPTS, ILLO.drawMs)
-      const done = setTimeout(() => drawn.add(scene), ILLO.drawMs)
-      return () => {
-        stop()
-        clearTimeout(done)
-      }
-    }
-    paint(el, ILLO.w, ILLO.h, draw, pal, OPTS)
-  }, [scene, dark])
-  return <canvas ref={ref} aria-hidden style={{ width: ILLO.w, height: ILLO.h, display: 'block', flexShrink: 0 }} />
+  return (
+    <div ref={ref} aria-hidden style={{ width: ILLO.w, height: ILLO.h, flexShrink: 0 }}>
+      {dark !== null && <img src={PICTURES[scene][dark ? 'dark' : 'light']} alt="" width={ILLO.w} height={ILLO.h} draggable={false} style={{ display: 'block', width: ILLO.w, height: ILLO.h }} />}
+    </div>
+  )
 }

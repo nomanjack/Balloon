@@ -7,3 +7,6 @@ next-env.d.ts
 .env*
 .npmrc
 npm-debug.log*
+
+# The painter behind the empty-screen pictures: local only, never published. Balloon ships the PNGs.
+app/options/illustrations/
