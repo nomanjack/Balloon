@@ -4,15 +4,33 @@
 // moves every balloon that's still moving, and stops when they've all settled.
 
 /** 22 wide, its knot 15.3 under its centre. */
-export const BODY = 'M0 -11C6.4 -11 11 -6.4 11 -.5C11 5.2 6.2 10.2 1.5 11.9L3 14.3Q3.5 15.3 2.4 15.3H-2.4Q-3.5 15.3 -3 14.3L-1.5 11.9C-6.2 10.2 -11 5.2 -11 -.5C-11 -6.4 -6.4 -11 0 -11Z'
+export const BODY = 'M0 -11C6.4 -11 11 -6.4 11 -.5C11 5.2 6.2 10.2 1.5 11.9L3 14.1Q3.6 15.15 2.4 15.35Q0 15.8 -2.4 15.35Q-3.6 15.15 -3 14.1L-1.5 11.9C-6.2 10.2 -11 5.2 -11 -.5C-11 -6.4 -6.4 -11 0 -11Z'
 /** Where the knot starts to darken and where it's darkest: nothing at the neck, so it runs out of the balloon without a line. */
 export const NECK = [11.9, 15.3]
 /** The side away from the light: darkest at the lower right edge, washing out towards the top left. */
 export const DUSK = { x: -4, y: -5, r: 19, stops: [[0.3, 0], [0.62, 0.07], [0.82, 0.18], [1, 0.32]] }
-export const KNOT = 'M1.5 11.9L3 14.3Q3.5 15.3 2.4 15.3H-2.4Q-3.5 15.3 -3 14.3L-1.5 11.9Q0 12.5 1.5 11.9Z'
+export const KNOT = 'M1.5 11.9L3 14.1Q3.6 15.15 2.4 15.35Q0 15.8 -2.4 15.35Q-3.6 15.15 -3 14.1L-1.5 11.9Q0 12.5 1.5 11.9Z'
 /** The light on it: a stroke that follows the edge, and a dot where it ends. */
 export const SHINE = 'M-7.7 -2.2C-7.4 -4.9 -5.9 -7 -3.7 -8'
 export const GLINT = 'M-7.5 1.1h.01'
+/** Where the rubber is gathered into the neck: folds that run out of it and taper away, no two the same length. They start under the string, so they have no visible end. Drawn twice, the dark and beside it the side that faces the light, and softened together: rubber has no hard edges. */
+const FOLDS = [
+  'M-.95 12.5C-3 11 -6 8.6 -7.4 5.2C-5.4 7.8 -3 9.6 -.7 12.5Z',
+  'M-.5 12.5C-1.9 10.2 -3.6 8.4 -4.1 5.8C-2.8 7.6 -1.3 9.5 -.2 12.5Z',
+  'M-.1 12.5C-.5 10.4 -.7 8.9 -.4 7.2C0 8.9 .25 10.4 .2 12.5Z',
+  'M.3 12.5C1.3 9.8 2.5 7.8 2.95 5.2C3.4 8 2 10.3 .6 12.5Z',
+  'M.7 12.5C2.9 10.1 5 8.4 6.4 6.1C5.6 8.9 3.2 11 .95 12.5Z',
+].join('')
+/** The same gathers below the string, and the crease above the rolled lip they end in. */
+const PLEATS = 'M-.6 13C-1 13.6 -1.5 14.1 -2.1 14.5C-1.2 14.2 -.6 13.7 -.2 13ZM.4 13C.8 13.6 1.2 14.1 1.9 14.5C1.5 13.9 1.2 13.5 .8 13ZM-3 14.35Q0 15.05 3 14.35Q0 14.7 -3 14.35Z'
+/** The light along the top of the lip, strongest on the left. */
+const LIP = 'M-2.85 14.75Q-1.5 15.2 .9 15.1Q-1.4 14.8 -2.85 14.75Z'
+/** Light thrown back by the page onto the shaded edge, just inside it. */
+const BOUNCE = 'M9.95 .6C9.7 3.2 8.6 5.6 6.8 7.4C8.1 5.4 9.2 3.1 9.95 .6Z'
+/** The string, wound twice round the neck and pulled tight. */
+const WRAP = ['M-1.5 12.15Q0 12.6 1.5 12.2', 'M-1.65 12.95Q0 13.4 1.65 13']
+/** Where the string comes out from under it, from the bottom of the knot. */
+const OFF = -2.3
 export const CHECK = 'M-4.2 .2L-1.4 3L4.3 -3.2'
 const KNOT_Y = 15.3
 
@@ -67,7 +85,7 @@ function loop(t: number) {
 
 export class Balloon {
   readonly svg: SVGSVGElement
-  private q: Record<'cast' | 'wide' | 'fade' | 'cordCast' | 'ring' | 'case' | 'cord' | 'tie' | 'body' | 'light' | 'mark' | 'num' | 'fill' | 'green' | 'greenClip' | 'check' | 'air' | 'bits', SVGElement>
+  private q: Record<'cast' | 'wide' | 'fade' | 'cordCast' | 'ring' | 'case' | 'cord' | 'tie' | 'body' | 'light' | 'folds' | 'wrap' | 'knot' | 'mark' | 'num' | 'fill' | 'green' | 'greenClip' | 'check' | 'air' | 'bits', SVGElement>
   private o: Options
   private pts: P[] = []
   // The knot: a spring toward its rest, so it overshoots a little and sways back.
@@ -113,7 +131,7 @@ export class Balloon {
     svg.style.cssText = 'position:absolute;overflow:visible;pointer-events:none;display:block'
     // White edge, then the colour: it holds on any page. Every layer is flat.
     svg.innerHTML = `
-      <defs><clipPath id="${id}g"><circle data-q="greenClip" cx="0" cy="14" r="0"/></clipPath><linearGradient id="${id}s" data-q="fade" gradientUnits="userSpaceOnUse"><stop stop-opacity=".2"/><stop offset="1" stop-opacity=".05"/></linearGradient><radialGradient id="${id}d" gradientUnits="userSpaceOnUse" cx="${DUSK.x}" cy="${DUSK.y}" r="${DUSK.r}">${DUSK.stops.map(([at, o]) => `<stop offset="${at}" stop-opacity="${o}"/>`).join('')}</radialGradient><linearGradient id="${id}k" gradientUnits="userSpaceOnUse" x1="0" y1="${NECK[0]}" x2="0" y2="${NECK[1]}"><stop stop-opacity="0"/><stop offset="1" stop-opacity=".24"/></linearGradient></defs>
+      <defs><clipPath id="${id}g"><circle data-q="greenClip" cx="0" cy="14" r="0"/></clipPath><linearGradient id="${id}s" data-q="fade" gradientUnits="userSpaceOnUse"><stop stop-opacity=".2"/><stop offset="1" stop-opacity=".05"/></linearGradient><radialGradient id="${id}d" gradientUnits="userSpaceOnUse" cx="${DUSK.x}" cy="${DUSK.y}" r="${DUSK.r}">${DUSK.stops.map(([at, o]) => `<stop offset="${at}" stop-opacity="${o}"/>`).join('')}</radialGradient><linearGradient id="${id}k" gradientUnits="userSpaceOnUse" x1="0" y1="${NECK[0]}" x2="0" y2="${NECK[1]}"><stop stop-opacity="0"/><stop offset="1" stop-opacity=".24"/></linearGradient><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="12.4"><stop stop-opacity=".05"/><stop offset=".8" stop-opacity=".46"/><stop offset="1" stop-opacity=".3"/></linearGradient><linearGradient id="${id}r" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="11.8"><stop stop-color="#fff" stop-opacity=".1"/><stop offset=".5" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
       <path data-q="wide" d="${BODY}" fill="#000" style="filter:blur(5px)"/>
       <path data-q="cast" d="${BODY}" fill="#000" style="filter:blur(1.3px)"/>
       <path data-q="cordCast" fill="none" stroke="url(#${id}s)" stroke-width="1.6" stroke-linecap="round" style="filter:blur(.5px)"/>
@@ -122,14 +140,20 @@ export class Balloon {
       <path data-q="air" fill="#C4C4CB" stroke="#fff" stroke-width=".8" paint-order="stroke" style="opacity:0;transition:opacity .18s"/>
       <g data-q="body">
         <path data-edge d="${BODY}" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>
+        <path data-edge d="${WRAP.join('')}" fill="none" stroke="#fff" stroke-width="1.85" stroke-linecap="round"/>
         <path data-q="fill" d="${BODY}"/>
         <path data-q="green" d="${BODY}" clip-path="url(#${id}g)"/>
         <path d="${BODY}" fill="url(#${id}d)"/>
         <path d="${KNOT}" fill="url(#${id}k)"/>
+        <g style="filter:blur(.16px)">
+          <g data-q="folds"><path d="${FOLDS}" fill="url(#${id}r)" transform="translate(.55 -.1)"/><path d="${FOLDS}" fill="url(#${id}f)"/></g>
+          <path d="${PLEATS}" fill-opacity=".34"/><path d="${LIP}" fill="#fff" fill-opacity=".5"/><path d="${BOUNCE}" fill="#fff" fill-opacity=".24"/>
+        </g>
         <g data-q="light" fill="none" stroke="#fff" stroke-linecap="round"><path d="${SHINE}" stroke-width="1.7" stroke-opacity=".78"/><path d="${GLINT}" stroke-width="1.7" stroke-opacity=".62"/></g>
         <g data-q="mark"><text data-q="num" y="3.6" text-anchor="middle" style="font-size:11px;font-weight:500;font-variant-numeric:tabular-nums"></text><path data-q="check" d="${CHECK}" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1 2" stroke-dashoffset="1.2"/></g>
       </g>
       <path data-q="cord" fill="none" stroke="#18181B" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+      <g data-q="knot" fill="none" stroke-linecap="round"><path data-q="wrap" d="${WRAP.join('')}" stroke="#18181B" stroke-width=".85"/><path d="${WRAP.join('')}" stroke="#fff" stroke-opacity=".3" stroke-width=".16" transform="translate(-.1 -.2)"/></g>
       <circle data-q="tie" r="1.9" fill="#18181B"/>
       <g data-q="bits"/>`
     this.q = {} as typeof this.q
@@ -159,8 +183,8 @@ export class Balloon {
 
   private frameless({ cord, dot, check, art }: NonNullable<Options['picture']>) {
     const { q } = this
-    for (const e of [q.ring, q.case, q.body.querySelector<SVGElement>('[data-edge]')!]) e.style.display = 'none'
-    q.cord.style.stroke = q.tie.style.fill = cord
+    for (const e of [q.ring, q.case, ...q.body.querySelectorAll<SVGElement>('[data-edge]')]) e.style.display = 'none'
+    q.cord.style.stroke = q.wrap.style.stroke = q.tie.style.fill = cord
     q.air.style.cssText += `;stroke:none;fill:${cord};fill-opacity:.55`
     if (!dot) q.tie.style.display = 'none'
     if (art) q.green.insertAdjacentHTML('afterend', art)
@@ -563,12 +587,13 @@ export class Balloon {
   }
 
   private curve(p: { x: number; y: number }[]) {
+    const last = p.length - 1
     let d = `M${r2(p[0].x)} ${r2(p[0].y)}`
-    for (let i = 0; i < N - 1; i++) {
+    for (let i = 0; i < last; i++) {
       const a = p[Math.max(0, i - 1)]
       const b = p[i]
       const c = p[i + 1]
-      const e = p[Math.min(N - 1, i + 2)]
+      const e = p[Math.min(last, i + 2)]
       d += `C${r2(b.x + (c.x - a.x) / 6)} ${r2(b.y + (c.y - a.y) / 6)} ${r2(c.x - (e.x - b.x) / 6)} ${r2(c.y - (e.y - b.y) / 6)} ${r2(c.x)} ${r2(c.y)}`
     }
     return d
@@ -577,9 +602,15 @@ export class Balloon {
   private draw() {
     const p = this.pts
     // A string tied to nothing keeps a little of its curl.
-    const line = this.loose ? p.map((c, i) => ({ x: c.x + Math.sin((1 - i / (N - 1)) * 7.5) * 1.1, y: c.y })) : p
-    const d = this.curve(line)
+    // Tied, each point is eased towards its neighbours, so a tight bend stays round however big it's drawn.
+    const line = this.loose
+      ? p.map((c, i) => ({ x: c.x + Math.sin((1 - i / (N - 1)) * 7.5) * 1.1, y: c.y }))
+      : p.map((c, i) => (i % (N - 1) ? { x: (p[i - 1].x + 2 * c.x + p[i + 1].x) / 4, y: (p[i - 1].y + 2 * c.y + p[i + 1].y) / 4 } : c))
     const { q } = this
+    // It runs on over the front of the knot, and in under where it's tied.
+    const up = OFF * Math.max(0, this.size)
+    const tilt = (this.a * Math.PI) / 180
+    const d = this.curve(up ? [...line, { x: p[N - 1].x - Math.sin(tilt) * up, y: p[N - 1].y + Math.cos(tilt) * up }] : line)
     if (this.working && !this.o.reduced) q.air.setAttribute('d', this.air())
     q.case.setAttribute('d', d)
     q.cord.setAttribute('d', d)
@@ -597,7 +628,7 @@ export class Balloon {
     const sx = s * (1 - this.sq * 0.8)
     const sy = s * (1 + this.sq)
     const turn = `rotate(${r2(this.a)}) scale(${r2(sx * 100) / 100} ${r2(sy * 100) / 100}) translate(0 ${-KNOT_Y})`
-    q.body.setAttribute('transform', `translate(${r2(this.x)} ${r2(this.y)}) ${turn}`)
+    for (const e of [q.body, q.knot]) e.setAttribute('transform', `translate(${r2(this.x)} ${r2(this.y)}) ${turn}`)
     // Two shadows, lit from the upper left like the highlight: a tight one that keeps the edge crisp, and a wide one that says how high it floats.
     const dx = 4 * near + 9 * high
     const dy = 8.5 * near + 26 * high
@@ -615,6 +646,11 @@ export class Balloon {
     for (const [k, v] of [['x1', p[0].x], ['y1', p[0].y], ['x2', end.x], ['y2', end.y]] as const) q.fade.setAttribute(k, String(r2(v)))
     q.cordCast.setAttribute('d', this.curve(line.map(lift)))
     q.cordCast.style.opacity = String(1 - high)
+    // Limp, the folds run deep and far up; each breath of air pulls them smooth.
+    const slack = clamp((1 - s) / 0.6, 0, 1)
+    const reach = r2(1 + 0.45 * slack)
+    q.folds.setAttribute('transform', `translate(0 12.5) scale(1 ${reach}) translate(0 -12.5)`)
+    q.folds.style.opacity = String(r2(clamp(0.78 + 0.22 * slack - 3 * Math.max(0, s - 1) - 2 * this.sq, 0.35, 1)))
     // The light stays where it is while the balloon turns under it, and the numeral stays level.
     q.light.setAttribute('transform', `rotate(${r2(-this.a * 0.8)})`)
     q.mark.setAttribute('transform', `rotate(${r2(-this.a)})`)
