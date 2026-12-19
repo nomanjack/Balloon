@@ -4,8 +4,9 @@ import { createPortal } from 'react-dom'
 import { Ctx, groupFindings, hover, initialState, modeFor, reducer, rerunTarget, visibleFindings, type Action, type Api, type State } from './store'
 import type { Finding, NewFinding } from './model'
 import { isOverlayNode } from './dom'
-import { EASE_OUT, FRAME, FRAME_THEME, GLOBAL_CSS, SKILL_HUE, SLOW, themeCSS, canExpand, reduced } from './tokens'
+import { EASE_OUT, FRAME, FRAME_THEME, GLOBAL_CSS, SKILL_HUE, SLOW, FIRST, themeCSS, canExpand, reduced } from './tokens'
 import { input } from './ui'
+import { CHECK, firstLook, met, setMet } from './check'
 import { Notch } from './Notch'
 import { Panel } from './Panel'
 import { Pins } from './Pins'
@@ -526,6 +527,76 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
     [],
   )
 
+  // ── The first time ────────────────────────────────────────────────────────
+  // No tour: Balloon looks the page over itself and pins the one thing most
+  // worth fixing. Nothing to show: it says hello from the notch instead.
+  useEffect(() => {
+    if (!mounted || FRAME || (met() && !FIRST)) return
+    let alive = true
+    const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+    const until = (ok: () => boolean, on: EventTarget, ev: string) =>
+      new Promise<void>((r) => {
+        const look = () => {
+          if (!ok()) return
+          on.removeEventListener(ev, look)
+          r()
+        }
+        on.addEventListener(ev, look)
+        look()
+      })
+    d({ type: 'first', to: 'looking' })
+    ;(async () => {
+      await until(() => document.readyState === 'complete', window, 'load')
+      await until(() => !document.hidden, document, 'visibilitychange')
+      await document.fonts?.ready
+      await wait(1200)
+      let last: NewFinding | null = null
+      let found: NewFinding | null = null
+      // It has to hold for two looks in a row: text still fading in isn't faint.
+      for (let i = 0; i < 5 && alive && !found; i++) {
+        const f = firstLook(shortLabel)
+        if (f && f.id === last?.id && f.detail === last.detail) found = f
+        last = f
+        if (!found) await wait(600)
+      }
+      const st = sRef.current
+      if (!alive) return
+      // You were quicker: a skill has run, or your agent's findings are already here.
+      if (st.run || st.findings.length || st.lastRunAt) {
+        setMet()
+        return d({ type: 'first', to: null })
+      }
+      if (found) {
+        // No server: nobody has connected yet, so the prototype's stand-in agent hasn't either.
+        if (!link.current.on) d({ type: 'agent', on: false })
+        d({ type: 'addFindings', items: [found] })
+      }
+      d({ type: 'first', to: found ? 'found' : 'none' })
+    })()
+    return () => {
+      alive = false
+    }
+  }, [mounted])
+  // Once you've dealt with it, or opened the panel with nothing found, you've met.
+  const firstStatus = s.findings.find((f) => f.source === CHECK)?.status
+  useEffect(() => {
+    if (s.first === 'found' && (s.run || firstStatus === 'fixed' || firstStatus === 'dismissed')) setMet()
+    if (s.first === 'none' && (s.open || s.run)) {
+      setMet()
+      d({ type: 'first', to: null })
+    }
+  }, [s.first, s.open, s.run, firstStatus])
+  const connectToFix = useCallback((id: string) => {
+    d({ type: 'connectToFix', id })
+    connect()
+  }, [connect])
+  useEffect(() => {
+    if (!s.agent || !s.connectToFix) return
+    const id = s.connectToFix
+    d({ type: 'connectToFix', id: null })
+    if (sRef.current.findings.some((f) => f.id === id && f.status === 'open')) fix(id)
+  }, [s.agent, s.connectToFix, fix])
+
   // Undo for a dismiss lasts 6s.
   useEffect(() => {
     if (!s.undo || FRAME) return
@@ -669,12 +740,28 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [askRun, fix, copyText])
+    // What you type in an overlay field stays in the overlay. The page only
+    // sees the host, not the field, so its one-key shortcuts (N, V, Space)
+    // would fire and eat the letter. Stopped at the host, after the field has
+    // had it; our own shortcuts (Esc) still hear it.
+    const host = shadow?.host
+    const keep = (e: Event) => {
+      const t = origin(e) as HTMLElement | null
+      if (!t || !(t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      e.stopPropagation()
+      if (e.type === 'keydown') onKey(e as KeyboardEvent)
+    }
+    const typed = ['keydown', 'keypress', 'keyup', 'paste', 'copy', 'cut']
+    typed.forEach((k) => host?.addEventListener(k, keep))
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      typed.forEach((k) => host?.removeEventListener(k, keep))
+    }
+  }, [askRun, fix, copyText, shadow])
 
   const api: Api = useMemo(
-    () => ({ s, d, get: () => sRef.current, runSkill, askRun, stopRun, fix, fixAll, reply, copyText, connect, rescanSkills, scrollToFinding, retryFailed }),
-    [s, winW, runSkill, askRun, stopRun, fix, fixAll, reply, copyText, connect, rescanSkills, scrollToFinding, retryFailed],
+    () => ({ s, d, get: () => sRef.current, runSkill, askRun, stopRun, fix, fixAll, reply, copyText, connect, connectToFix, rescanSkills, scrollToFinding, retryFailed }),
+    [s, winW, runSkill, askRun, stopRun, fix, fixAll, reply, copyText, connect, connectToFix, rescanSkills, scrollToFinding, retryFailed],
   )
 
   // ── ⌥H: hide every layer at once; fade back in ───────────────────────────

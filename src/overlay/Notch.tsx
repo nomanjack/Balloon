@@ -1,7 +1,8 @@
 'use client'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useOv, visibleFindings, skillName, type State } from './store'
-import { C, DRAWER, EAR_H, EAR_W, EASE_OUT, EIO, FONT, M, N, NOTCH_H, NOTCH_R, NOTCH_W, PANEL_W, SLOW, T, TAB, TIP_SHADOW, Z, earMask, fit, reduced } from './tokens'
+import { firstFind, isFromLastRun, looked, useOv, visibleFindings, skillName, type State } from './store'
+import { C, DRAWER, EAR_H, EAR_W, EASE_OUT, EIO, FONT, M, N, NOTCH_H, NOTCH_R, NOTCH_W, PANEL_W, SLOW, T, TAB, Z, earMask, fit, reduced } from './tokens'
+import { Balloon } from './balloon'
 import { Hold, I, MidEllipsis, enterLeave, input, wash } from './ui'
 
 export type NotchMode = 'open' | 'running' | 'message'
@@ -24,6 +25,7 @@ export interface Message {
 export function messageFor(s: State): Message | null {
   // Each of Connect, Retry and Reconnect holds only its own width: they never swap in place.
   const connecting = (label: string) => ({ kind: 'connect' as const, label: s.agentConnecting ? 'Connecting…' : label, all: [label], busy: s.agentConnecting, style: 'primary' as const })
+  if (s.agentConnecting && s.connectToFix) return { id: 'looking', dot: N.text, breathe: true, text: 'Connecting to your agent' }
   // Stays up while connecting, so pressing Connect has an answer.
   if (s.flash === 'noagent' || s.agentConnecting) return { id: 'noagent', dot: C.orange, text: 'Connect your agent to run skills', action: connecting('Connect') }
   if (s.flash === 'connectFailed') return { id: 'connectFailed', dot: C.red, text: 'Couldn’t connect', action: connecting('Retry') }
@@ -44,16 +46,25 @@ export function messageFor(s: State): Message | null {
     // Every skill failed: say so, and when.
     const retry = { kind: 'retry' as const, label: 'Retry', style: 'link' as const }
     if (failed && !n) return { id: 'finished', dot: C.red, text: `Last run failed · ${ago(s.lastRunAt)}`, action: retry }
+    // Fixed or dismissed since, from a pin: count what's left, so it agrees with the list it opens.
+    const left = Math.max(0, n - s.findings.filter((f) => isFromLastRun(s, f) && (f.status === 'fixed' || f.status === 'dismissed')).length)
     // Something new: View opens Findings. Some skills failed: Retry runs just those.
-    if (n) return { id: 'finished', dot: failed ? C.red : N.text, text: [found(n), failed ? `${failed} ${failed === 1 ? 'skill' : 'skills'} failed` : ''].filter(Boolean).join(' · '), action: failed ? retry : { kind: 'show', label: 'View', style: 'link' } }
-    return { id: 'finished', dot: failed ? C.red : C.green, text: failed ? `${failed} ${failed === 1 ? 'skill' : 'skills'} failed · ${ago(s.lastRunAt)}` : `No new findings · ${ago(s.lastRunAt)}`, action: failed ? retry : undefined }
+    if (left || (n && failed)) return { id: 'finished', dot: failed ? C.red : N.text, text: [left === n ? found(n) : left ? `${plural(left, 'finding')} left` : '', failed ? `${failed} ${failed === 1 ? 'skill' : 'skills'} failed` : ''].filter(Boolean).join(' · '), action: failed ? retry : { kind: 'show', label: 'View', style: 'link' } }
+    if (!n) return { id: 'finished', dot: failed ? C.red : C.green, text: failed ? `${failed} ${failed === 1 ? 'skill' : 'skills'} failed · ${ago(s.lastRunAt)}` : `No new findings · ${ago(s.lastRunAt)}`, action: failed ? retry : undefined }
   }
   const open = visibleFindings(s).filter((f) => f.status !== 'fixed')
+  if (s.first === 'looking' && !open.length) return { id: 'looking', dot: N.text, breathe: true, text: 'Looking at your page' }
+  // The first look's find, told as it goes, until a skill runs.
+  const ff = firstFind(s)
+  if (ff && ff.status !== 'dismissed' && visibleFindings(s).length === 1) {
+    if (ff.status === 'fixed') return { id: 'idle', dot: C.green, text: 'Fixed. Click to run a skill' }
+    return { id: 'findings', dot: N.text, text: ff.status === 'open' ? 'Found 1 thing on this page' : ff.queued ? 'Waiting for your agent' : 'Your agent is fixing it' }
+  }
   // Open findings: the counts, said as a sentence.
   if (open.length) return { id: 'findings', dot: N.text, text: countsText(open) }
   // "Clear" only once something has looked: before any run there's nothing to be clear of.
   if (s.lastRunAt > 0) return { id: 'clear', dot: C.green, text: `All clear · ${ago(s.lastRunAt)}` }
-  return s.findings.length ? { id: 'clear', dot: C.green, text: 'All clear' } : { id: 'idle', dot: N.idle, muted: true, text: 'No runs on this page yet' }
+  return looked(s) ? { id: 'clear', dot: C.green, text: 'All clear' } : { id: 'idle', dot: N.idle, muted: true, text: 'Click to run a skill' }
 }
 
 /** "2 errors · 1 warning · 4 suggestions": only the severities there are. */
@@ -138,34 +149,10 @@ export function Notch() {
   const width = widthFor(s, mode)
   const { errors, warnings, suggestions } = useOpenCounts()
   const isOpen = mode === 'open'
-  // Hover, or keyboard focus, shows the counts behind the handle.
-  const [over, setOverRaw] = useState(false)
-  // The tooltip waits a beat the first time; back within a second of leaving, it's there at once.
-  const leftAt = useRef(0)
-  const [tipNow, setTipNow] = useState(false)
-  const setOver = (on: boolean) => {
-    if (on) setTipNow(performance.now() - leftAt.current < 1000)
-    else leftAt.current = performance.now()
-    setOverRaw(on)
-  }
-  useEffect(() => setOverRaw(false), [isOpen])
-  // The counts tooltip is centred on the notch, nudged back on screen near an edge.
-  const tipRef = useRef<HTMLSpanElement>(null)
-  const [nudge, setNudge] = useState(0)
-  const nudgeRef = useRef(0)
+  // Hover, or keyboard focus, brightens the handle.
+  const [over, setOver] = useState(false)
+  useEffect(() => setOver(false), [isOpen])
   const counts = [errors ? plural(errors, 'error') : '', warnings ? plural(warnings, 'warning') : '', suggestions ? plural(suggestions, 'suggestion') : ''].filter(Boolean).join(' · ') || (s.lastRunAt > 0 || s.findings.length ? 'Nothing open' : 'No skill run yet')
-  // Measured only while it's showing, not on every redraw.
-  useLayoutEffect(() => {
-    const el = tipRef.current
-    if (!el || !over) return
-    const r = el.getBoundingClientRect()
-    const vw = document.documentElement.clientWidth
-    const base = r.left - nudgeRef.current
-    const next = base < 8 ? 8 - base : base + r.width > vw - 8 ? vw - 8 - (base + r.width) : 0
-    nudgeRef.current = next
-    setNudge(next)
-  }, [over, counts, width])
-
   // Freeze the outgoing mode as a DOM copy: live content (a run, a count) may
   // no longer exist once the mode has changed, so it can't be re-rendered.
   const curRef = useRef<HTMLDivElement>(null)
@@ -220,6 +207,8 @@ export function Notch() {
   }, [layerKey])
 
   return (
+    <>
+    <Welcome wanted={s.first === 'none' && s.settings.balloons} open={isOpen} right={width / 2 + (isOpen ? 12 : -24)} onClick={() => d({ type: 'open', section: 'skills' })} />
     <div
       data-overlay="notch"
       role={isOpen ? 'button' : 'toolbar'}
@@ -266,38 +255,6 @@ export function Notch() {
       }}
     >
       <Ears />
-      {isOpen && (
-        <span
-          ref={tipRef}
-          role="tooltip"
-          style={{
-            position: 'absolute',
-            left: '50%',
-            bottom: NOTCH_H + 6,
-            transform: `translateX(calc(-50% + ${nudge}px)) scale(${over || reduced() ? 1 : 0.97})`,
-            transformOrigin: 'bottom center',
-            opacity: over ? 1 : 0,
-            // A beat before showing, so crossing the notch doesn't flash it;
-            // grows from the notch in 125ms. Out in 100ms.
-            transition: over
-              ? tipNow
-                ? 'none'
-                : `opacity 125ms ${EASE_OUT} 150ms, transform 125ms ${EASE_OUT} 150ms`
-              : `opacity 100ms ${EASE_OUT}, transform 100ms ${EASE_OUT}`,
-            pointerEvents: 'none',
-            padding: '4px 8px',
-            borderRadius: 8,
-            background: C.notch,
-            color: N.text,
-            whiteSpace: 'nowrap',
-            boxShadow: TIP_SHADOW,
-            ...T.control,
-            ...TAB,
-          }}
-        >
-          {counts}
-        </span>
-      )}
       {/* Content layers. Each collapsed mode keeps its own width, centred, so
           the morphing edge only uncovers or clips it and nothing moves; the
           open mode spans the notch, with the handle at its centre. Modes
@@ -336,6 +293,55 @@ export function Notch() {
       </div>
       </div>
     </div>
+    </>
+  )
+}
+
+/**
+ * The first time Balloon is on your page, with nothing to point at: a balloon comes up from behind the
+ * notch and stays tied to it, with a tug or two. Opening the panel lets it go,
+ * and it doesn't come back.
+ */
+function Welcome({ wanted, open, right, onClick }: { wanted: boolean; open: boolean; right: number; onClick: () => void }) {
+  const [show, setShow] = useState(false)
+  const host = useRef<HTMLSpanElement>(null)
+  const bal = useRef<Balloon | null>(null)
+  useEffect(() => {
+    if (wanted && !open) setShow(true)
+  }, [wanted, open])
+  useEffect(() => {
+    if (!show) return
+    const b = new Balloon({ hue: C.red, ink: '#fff', label: '', at: [8, -34], green: C.green, greenInk: '#18181B', delay: 700 * SLOW, reduced: reduced(), slow: SLOW })
+    host.current!.appendChild(b.svg)
+    bal.current = b
+    const tugs = [3500, 12000, 30000].map((t) => window.setTimeout(() => b.tug(), t))
+    return () => {
+      tugs.forEach(clearTimeout)
+      bal.current = null
+      b.destroy()
+    }
+  }, [show])
+  useEffect(() => {
+    if (!open) return
+    // It rides out on the notch's edge as that widens, then lets go beside the panel, clear of the list.
+    const t = window.setTimeout(() => (bal.current ? bal.current.free(() => setShow(false)) : setShow(false)), input.key ? 0 : M.panelInMs * 0.6 * SLOW)
+    return () => clearTimeout(t)
+  }, [open])
+  if (!show) return null
+  return (
+    <span data-overlay="welcome" style={{ position: 'fixed', left: `calc(50% + ${right}px)`, bottom: NOTCH_H, width: 0, height: 0, zIndex: Z + 3, transition: input.key ? undefined : open ? `left ${M.panelInMs * SLOW}ms ${DRAWER}` : `left ${M.resize}` }}>
+      <span ref={host} aria-hidden />
+      {!open && (
+        <button
+          aria-hidden
+          tabIndex={-1}
+          onPointerEnter={(e) => e.pointerType !== 'touch' && bal.current?.point(true, 1)}
+          onPointerLeave={() => bal.current?.point(false)}
+          onClick={onClick}
+          style={{ position: 'absolute', left: 8 - 14, top: -34 - 14, width: 28, height: 32, cursor: 'pointer' }}
+        />
+      )}
+    </span>
   )
 }
 

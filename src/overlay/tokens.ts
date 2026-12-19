@@ -95,6 +95,8 @@ export const C = {
   // Apple's system swatches, a set per theme (HUE below). Purple is Apple's Indigo.
   green: 'var(--ov-green)',
   red: 'var(--ov-red)',
+  // Error pins and their dots: deeper than red, so a white numeral reads (4.65:1) and it stands clear of orange.
+  error: 'var(--ov-error)',
   orange: 'var(--ov-orange)',
   purple: 'var(--ov-purple)',
   // Suggestions: a light yellow. Marks only; text on it is dark (onMark).
@@ -116,24 +118,27 @@ export const LINK = { color: C.text, textDecorationLine: 'underline', textDecora
 // colours are the Vivid set (/options/skills, D): high chroma so pins hold up
 // on busy, colourful pages, with hues kept clear of severity's red to yellow.
 const HUE = {
-  light: '--ov-green:#34C759; --ov-red:#FF383C; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-cyan:oklch(0.65 0.16 215); --ov-indigo:oklch(0.55 0.24 275); --ov-magenta:oklch(0.6 0.25 330);',
-  dark: '--ov-green:#30D158; --ov-red:#FF4245; --ov-orange:#FF9230; --ov-purple:#6D7CFF; --ov-yellow:#FFE16B; --ov-cyan:oklch(0.75 0.15 215); --ov-indigo:oklch(0.66 0.22 275); --ov-magenta:oklch(0.7 0.23 330);',
+  light: '--ov-green:#34C759; --ov-red:#FF383C; --ov-error:#E5173A; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-cyan:oklch(0.65 0.16 215); --ov-indigo:oklch(0.55 0.24 275); --ov-magenta:oklch(0.6 0.25 330);',
+  dark: '--ov-green:#30D158; --ov-red:#FF4245; --ov-error:#E5173A; --ov-orange:#FF9230; --ov-purple:#6D7CFF; --ov-yellow:#FFE16B; --ov-cyan:oklch(0.75 0.15 215); --ov-indigo:oklch(0.66 0.22 275); --ov-magenta:oklch(0.7 0.23 330);',
 }
 // Readable versions of each hue, checked to WCAG AA (4.5:1) on the panel:
 // --ov-on-X is the numeral on a pin or dot of that hue (dark, except on the
 // light theme's Indigo, Vivid indigo and Vivid magenta, where white reads better), and --ov-X-ink is the hue as text, mixed
 // toward the ink only as far as it needs (light yellow most, dark not at all).
-const INK_MIX = { light: { green: 60, red: 75, orange: 60, purple: 75, yellow: 45, cyan: 60, indigo: 75, magenta: 75 }, dark: { green: 75, red: 75, orange: 75, purple: 75, yellow: 75, cyan: 75, indigo: 75, magenta: 75 } }
+const INK_MIX = { light: { green: 60, red: 75, error: 75, orange: 60, purple: 75, yellow: 45, cyan: 60, indigo: 75, magenta: 75 }, dark: { green: 75, red: 75, error: 55, orange: 75, purple: 75, yellow: 75, cyan: 75, indigo: 75, magenta: 75 } }
 const readable = (t: 'light' | 'dark') =>
   Object.entries(INK_MIX[t])
-    .map(([h, p]) => `--ov-on-${h}:${t === 'light' && (h === 'purple' || h === 'indigo' || h === 'magenta') ? MONO[0] : MONO[900]}; --ov-${h}-ink:color-mix(in srgb, var(--ov-${h}) ${p}%, ${t === 'light' ? MONO[900] : MONO[0]});`)
+    .map(([h, p]) => `--ov-on-${h}:${h === 'error' || (t === 'light' && (h === 'purple' || h === 'indigo' || h === 'magenta')) ? MONO[0] : MONO[900]}; --ov-${h}-ink:color-mix(in srgb, var(--ov-${h}) ${p}%, ${t === 'light' ? MONO[900] : MONO[0]});`)
     .join(' ')
 HUE.light += readable('light')
 HUE.dark += readable('dark')
 /** The numeral colour on a mark of this hue. */
 export const onMark = (hue: string) => (/^var\(--ov-[a-z]+\)$/.test(hue) ? hue.replace('var(--ov-', 'var(--ov-on-') : C.onHue)
-/** This hue as readable text on the panel. */
-export const inkOf = (hue: string) => (/^var\(--ov-[a-z]+\)$/.test(hue) ? hue.replace(')', '-ink)') : hue)
+/** This hue as readable text on the panel. Only hues have an ink: anything else (the text colour itself) is used as it is. */
+export const inkOf = (hue: string) => {
+  const name = /^var\(--ov-([a-z]+)\)$/.exec(hue)?.[1]
+  return name && name in INK_MIX.light ? `var(--ov-${name}-ink)` : hue
+}
 
 // ── Elevation ────────────────────────────────────────────────────────────────
 // Florian Kiem's Smooth Shadow scale (shadow.floriankiem.com, MIT): five soft
@@ -150,7 +155,7 @@ const LAYERS = {
 /** One step of the scale in the mono ink, with or without the edge. */
 export const smooth = (size: keyof typeof LAYERS, edge = true) =>
   LAYERS[size].map(([y, b, sp, a]) => `0 ${y}px ${b}px ${sp}px ${tint(MONO[900], a)}`).join(',') + (edge ? ',0 0 0 1px var(--ov-edge)' : '')
-/** Pins sit on the page itself: the white ring carries the edge, the scale's sm step the lift. */
+/** Round pins sit on the page itself: the white ring carries the edge, the scale's sm step the lift. */
 export const PIN_SHADOW = smooth('sm', false)
 const ELEVATION = `
   --ov-shadow:${smooth('xl')};
@@ -210,6 +215,8 @@ export const TAB = { fontVariantNumeric: 'tabular-nums' as const }
  */
 const QS = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search)
 export const FRAME = !!QS?.has('frame')
+/** ?first: as if this browser had never seen Balloon. */
+export const FIRST = !!QS?.has('first')
 export const FRAME_STATE = QS?.get('state') ?? null
 export const FRAME_THEME = QS?.get('theme') === 'dark' ? 'dark' : QS?.get('theme') === 'light' ? 'light' : null
 export const SLOW = typeof window === 'undefined' ? 1 : Math.max(1, Number(new URLSearchParams(window.location.search).get('slow')) || 1)
@@ -244,9 +251,6 @@ export const M = {
   morphMs: 400,
   popupInMs: 150,
   popupOutMs: 100,
-  // Pins: in from 90% on the ease-out, 200ms; out faster, 120ms.
-  pinIn: `200ms ${EASE_OUT}`,
-  pinOut: '120ms',
   // A width or a highlight moving on screen.
   resize: `250ms ${EIO}`,
   resizeMs: 250,
@@ -272,7 +276,7 @@ export const M = {
   pillInDelay: '0ms',
   pillOut: '120ms',
 }
-export const SEV_COLOR = { error: C.red, warning: C.orange, suggestion: C.yellow } as const
+export const SEV_COLOR = { error: C.error, warning: C.orange, suggestion: C.yellow } as const
 /** Text on a filled mark: light yellow is too light for white. */
 /** The swatches a skill can pick, in order. */
 export const SKILL_HUE = { cyan: C.cyan, indigo: C.indigo, magenta: C.magenta } as const
@@ -304,7 +308,7 @@ export const GLOBAL_CSS = `
 /* Every press answers: buttons press in to 97% (under 3px a side up to
    200px wide) on a 160ms ease-out, both ways; rows darken. The notch itself
    stays put when clicked. */
-[data-overlay-root] button:active:not(:disabled) { scale: .97; }
+[data-overlay-root] button:active:not(:disabled):not([data-overlay-pin]) { scale: .97; }
 /* Full-width folder headers darken like rows instead: 97% would move them 5px a side. */
 [data-overlay-root] [data-group]:active:not(:disabled) { scale: none; }
 /* Zero specificity: a button with its own transitions lists scale itself (PRESS). */
@@ -333,7 +337,10 @@ export const GLOBAL_CSS = `
 [data-head] { margin-bottom: ${SP.part}px; }
 [data-head]:has(+ [data-desc]) { margin-bottom: 0; }
 [data-label] { margin: ${SP.section}px ${SP.item}px ${SP.label}px; }
+/* Folds keep their margins in, so the gaps that used to collapse into each other are taken off here. */
+[data-fold] > [data-label] { margin-top: ${SP.section - SP.line}px; }
 [data-head] + [data-label], [data-head] + div > [data-label]:first-child, [data-head] + [data-group] > [data-label] { margin-top: ${SP.label}px; }
+[data-head] + [data-fold] > [data-label]:first-child, [data-head] + [data-scanning] + [data-fold] > [data-label]:first-child { margin-top: 0; }
 /* Rows. The divider belongs to the row below it; a hovered row hides the one
    above and the one under, so its highlight never has a line on its edge. */
 [data-row] { position: relative; transition: background .12s ease; }
@@ -363,21 +370,30 @@ export const GLOBAL_CSS = `
   [data-stop] { border-radius: 50%; }
   [data-stop]:hover { background: var(--ov-ring); }
   [data-rail]:not([aria-current]):hover { background: var(--ov-hover) !important; color: var(--ov-text) !important; }
-  [data-overlay-pin]:hover { scale: 1.06; }
   [data-half]:hover { background: var(--ov-fill2); }
   [data-split]:hover > [data-divider] { opacity: 0; }
 }
-[data-overlay-root] input { font: inherit; color: inherit; }
-[data-overlay-root] input::placeholder { color: var(--ov-text3); opacity: 1; }
+/* Interface text doesn't select. Fields do, and text that's there to be copied sets its own. */
+[data-overlay-root] { -webkit-user-select: none; user-select: none; }
+[data-overlay-root] :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+[data-overlay-root] :is(input, textarea)::placeholder { color: var(--ov-text3); opacity: 1; }
 /* No scrollbars (as in the iamnoman notch): scroll areas fade their edges
    when there's more past them, so a bar or a reserved gutter is never drawn. */
 [data-overlay-root] * { scrollbar-width: none; }
 [data-overlay-root] ::-webkit-scrollbar { display: none; }
-@keyframes ov-pin-in { from { transform: translate(-50%,-50%) scale(.9); opacity: 0 } to { transform: translate(-50%,-50%) scale(1); opacity: 1 } }
-/* The hovered row's pin: a ring grows out and fades. Transform and opacity only, so nothing repaints. */
+/* The hovered row's round pin: a ring grows out and fades. */
 @keyframes ov-pulse { from { transform: scale(1); opacity: 1 } to { transform: scale(1.45); opacity: 0 } }
-@keyframes ov-pin-out { from { transform: translate(-50%,-50%) scale(1); opacity: 1 } to { transform: translate(-50%,-50%) scale(.9); opacity: 0 } }
 @keyframes ov-spin { to { transform: rotate(360deg) } }
+@keyframes ov-fill {
+  0% { transform: scale(.4); animation-timing-function: cubic-bezier(.3,0,.2,1) }
+  34% { transform: scale(.74); animation-timing-function: ease-in-out }
+  44% { transform: scale(.7); animation-timing-function: cubic-bezier(.3,0,.2,1) }
+  76% { transform: scale(1) }
+  84% { transform: scale(1); animation-timing-function: cubic-bezier(.5,0,.3,1) }
+  100% { transform: scale(.4) }
+}
+/* An empty screen's popped balloon: the pieces fly out from its middle. */
+@keyframes ov-burst { from { opacity: 0; transform: translate(var(--bx), var(--by)) scale(.4) } 25% { opacity: 1 } to { opacity: 1; transform: none } }
 @keyframes ov-row-in { from { opacity: 0; transform: translateY(-${SHIFT}px) } to { opacity: 1; transform: none } }
 /* Loading bars: a lighter band sweeps across them, linear (constant motion). */
 @keyframes ov-shimmer { from { background-position: 100% 0 } to { background-position: -100% 0 } }
@@ -396,15 +412,12 @@ export const GLOBAL_CSS = `
 /* Reduce Motion: the same keyframes as plain fades. Nothing slides, grows,
    blurs or pulses; containers take their new size at once. */
 @media (prefers-reduced-motion: reduce) {
-  [data-overlay="notch"], [data-overlay="panel"], [data-overlay="popup"], [data-overlay-pin] { transition-property: opacity, background, color !important; }
-  [data-overlay-pin]:hover { scale: none; }
+  [data-overlay="notch"], [data-overlay="panel"], [data-overlay="popup"] { transition-property: opacity, background, color !important; }
   /* Things that turn, slide or resize in place take their new state at once. */
   [data-rm-still] { transition: none !important; }
   /* Presses answer by dimming and darkening alone. */
   [data-overlay-root] button:active { scale: none !important; }
   [data-overlay-root] button:active:not(:disabled) { opacity: .7; }
-  @keyframes ov-pin-in { from { transform: translate(-50%,-50%); opacity: 0 } to { transform: translate(-50%,-50%); opacity: 1 } }
-  @keyframes ov-pin-out { from { transform: translate(-50%,-50%); opacity: 1 } to { transform: translate(-50%,-50%); opacity: 0 } }
   @keyframes ov-pulse { from { opacity: .8 } to { opacity: .8 } }
   @keyframes ov-row-in { from { opacity: 0 } to { opacity: 1 } }
   @keyframes ov-pill-in { from { opacity: 0 } to { opacity: 1 } }

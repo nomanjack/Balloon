@@ -2,7 +2,7 @@
 import { Fragment, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Finding, Skill, SkillColor, SkillMode } from './model'
 import type { Ask } from './store'
-import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings } from './store'
+import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings, looked } from './store'
 import { SEARCHED_FOLDERS } from '../../mock/skills'
 import { C, EASE_OUT, EIO, EXPAND_ON, FRAME, LINK, M, MONO, PRESS, R, SEV_COLOR, SKILL_HUE, SLOW, SP, T, TAB, inkOf, nodeColor, reduced } from './tokens'
 import { BackTitle, Btn, CopyLink, Desc, GroupLabel, Header, Hold, I, Kbd, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
@@ -46,10 +46,10 @@ function Foot({ children }: { children: ReactNode }) {
  * middle of the space under the header (auto margins: on a short panel it
  * simply starts at the top), with the same space above and below.
  */
-function Empty({ scene, title, sub, children }: { scene: SceneId; title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+function Empty({ scene, progress, title, sub, fadeIn, children }: { scene: SceneId; progress?: number; fadeIn?: string; title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <div data-empty style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', textWrap: 'balance', padding: `${SP.block}px ${SP.block}px ${SP.section}px`, marginBlock: 'auto' }}>
-      <Illustration scene={scene} />
+    <div data-empty style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', textWrap: 'balance', padding: `${SP.block}px ${SP.block}px ${SP.section}px`, marginBlock: 'auto', animation: fadeIn }}>
+      <Illustration scene={scene} progress={progress} />
       <span style={{ marginTop: SP.part }}>{title}</span>
       {sub && <span style={{ ...T.meta, color: C.text3, marginTop: SP.line, maxWidth: 280 }}>{sub}</span>}
       {children && <div style={{ display: 'flex', justifyContent: 'center', gap: SP.item, marginTop: SP.block, alignSelf: 'stretch' }}>{children}</div>}
@@ -314,33 +314,61 @@ function UndoNote() {
   )
 }
 
+const FADE_IN = `ov-section-in ${200 * SLOW}ms ${EASE_OUT}`
+
 export function FindingsSection() {
   const { s } = useOv()
   const groups = useGrouped()
   const total = groups.reduce((a, g) => a + g.items.length, 0)
-  if (s.size === 'expanded' && total > 0) return <FindingsExpanded />
-  if (total === 0 && !s.run) return <FindingsClear />
-  return <FindingsList />
+  // One view taking over from another (a run starting, ending, landing) fades in under the same header.
+  const view = s.size === 'expanded' && total > 0 ? 'expanded' : total === 0 ? 'clear' : 'list'
+  const was = useRef(view)
+  const swapped = useRef(false)
+  if (was.current !== view) {
+    was.current = view
+    swapped.current = !input.key
+  }
+  if (view === 'expanded') return <FindingsExpanded swapped={swapped.current} />
+  if (view === 'clear') return <FindingsClear swapped={swapped.current} />
+  return <FindingsList swapped={swapped.current} />
 }
 
-function FindingsClear() {
+function FindingsClear({ swapped }: { swapped?: boolean }) {
   const { s, d, askRun } = useOv()
   const last = rerunTarget(s)
+  const [fadeIn] = useState(swapped ? FADE_IN : undefined)
   // "All clear" only once something has looked. Before that, the way to a first run.
-  const ran = s.lastRunAt > 0 || s.findings.length > 0
+  const ran = looked(s)
+  const { run } = s
+  // It failed or was stopped before finding anything: that's not all clear.
+  const cut = !run && !!s.runResult && !s.runResult.added && (!!s.runResult.stopped || s.runResult.failed.length > 0)
+  const [title, sub] = run
+    ? ['Looking at this page', run.label]
+    : !s.agent
+      ? ['Connect an agent first', 'Skills run through it.']
+      : cut
+        ? ['The run didn’t finish', 'Run it again to check this page.']
+        : ran
+          ? ['All clear', 'Nothing open on this page.']
+          : ['Findings show up here', s.skills.length ? 'Run a skill and it pins what it finds.' : 'Add a skill to one of your skill folders, then run it here.']
   const go = () => d({ type: 'section', section: 'skills' })
   const setup = () => d({ type: 'open', section: 'settings', sub: { kind: 'setup' } })
   return (
     <Body notice={<Alerts />}>
       {/* The run is offered below, so the header doesn't repeat it. */}
       {/* Undo takes the header's free side, so it coming and going moves nothing. */}
-      <Header textRight={!!s.undo} right={s.undo ? <UndoNote /> : undefined}>Findings</Header>
+      <Header textRight={!!s.undo && !run} right={run ? <RunButton /> : s.undo ? <UndoNote /> : undefined}>Findings</Header>
       <Empty
-        scene={!s.agent ? 'noagent' : ran ? 'clear' : 'first'}
-        title={!s.agent ? 'Connect an agent first' : ran ? 'All clear' : 'Findings show up here'}
-        sub={!s.agent ? 'Skills run through it.' : ran ? 'Nothing open on this page.' : s.skills.length ? 'Run a skill and it pins what it finds.' : 'Add a skill to one of your skill folders, then run it here.'}
+        fadeIn={fadeIn}
+        scene={run ? 'running' : !s.agent ? 'noagent' : ran && !cut ? 'clear' : 'first'}
+        progress={run ? blown(run) : 0}
+        title={<Swap id={title}>{title}</Swap>}
+        sub={<Swap id={sub}>{sub}</Swap>}
       >
-        {!s.agent ? (
+        {run ? (
+          // Stop is in the header. This keeps the button's place, so nothing moves when the run ends.
+          <span aria-hidden style={{ height: 28 }} />
+        ) : !s.agent ? (
           <Btn onClick={setup}>Set up your agent</Btn>
         ) : last ? (
           <Btn onClick={() => askRun(last.id)}>
@@ -352,6 +380,24 @@ function FindingsClear() {
       </Empty>
     </Body>
   )
+}
+
+/** Words that change where they stand: the new ones sharpen in. */
+function Swap({ id, children }: { id: string; children: ReactNode }) {
+  const first = useRef(id)
+  const changed = first.current !== id || first.current === ''
+  if (changed) first.current = ''
+  return (
+    <span key={id} style={{ display: 'inline-block', animation: changed && !input.key ? `ov-blur-in ${200 * SLOW}ms ${EASE_OUT}` : undefined }}>
+      {children}
+    </span>
+  )
+}
+
+/** How full the run's balloon is: a skill that's running counts for most of itself, since it can't say how far it is. */
+function blown(run: NonNullable<ReturnType<typeof useOv>['s']['run']>) {
+  const done = run.statuses.filter((x) => x === 'done' || x === 'failed').length
+  return Math.min(1, (done + (done < run.statuses.length ? 0.6 : 0)) / run.statuses.length)
 }
 
 /** "web-design-guidelines · Card changes instantly · article.card" */
@@ -518,10 +564,17 @@ type Group = ReturnType<typeof useGrouped>[number]
 /** Groups and rows fold in and out, so the rest of the list glides into place. */
 function FindingGroups({ groups, compact, flush, selectedId, onRow }: { groups: Group[]; compact?: boolean; flush?: boolean; selectedId: string | null; onRow: (f: Finding) => void }) {
   const shown = useWithLeaving(groups.map((g) => ({ ...g, id: g.label })))
+  // The first findings, or several groups at once: they fade in where they'll stay,
+  // and the panel grows once. Folding them all open would throw the header up in a frame or two.
+  const had = useRef(groups.length > 0)
+  const atOnce = !had.current || shown.filter((g) => g.arriving).length > 1
+  useLayoutEffect(() => {
+    had.current = groups.length > 0
+  })
   return (
     <>
       {shown.map(({ item: g, leaving, arriving }, i) => (
-        <Fold key={g.id} leaving={leaving} arriving={arriving}>
+        <Fold key={g.id} leaving={leaving} arriving={arriving} fade={arriving && (atOnce || g.items.length > 2)}>
           <GroupLabel style={flush && i === 0 ? { marginTop: 0 } : undefined}>
             {g.label}
             {/* The count in a faint wash of the group's colour. */}
@@ -539,6 +592,7 @@ const FIRST_ROWS = 12
 
 function FindingRows({ items, compact, selectedId, onRow }: { items: Finding[]; compact?: boolean; selectedId: string | null; onRow: (f: Finding) => void }) {
   const rows = useWithLeaving(items)
+  const atOnce = rows.filter((r) => r.arriving).length > 2
   const { s } = useOv()
   // A long list opens with what fits on screen; the rest render once the
   // panel's open or size morph (300ms) has played, as interruptible work, so
@@ -552,7 +606,7 @@ function FindingRows({ items, compact, selectedId, onRow }: { items: Finding[]; 
   return (
     <>
       {(all ? rows : rows.slice(0, FIRST_ROWS)).map(({ item: f, leaving, arriving }) => (
-        <Fold key={f.id} leaving={leaving} arriving={arriving}>
+        <Fold key={f.id} leaving={leaving} arriving={arriving} fade={arriving && atOnce}>
           <FindingRow f={f} hue={nodeColor(f, s.settings.skillColors)} compact={compact} selected={selectedId === f.id} onClick={() => onRow(f)} />
         </Fold>
       ))}
@@ -585,28 +639,52 @@ function OtherPages({ compact }: { compact?: boolean }) {
   )
 }
 
-function FindingsList() {
+const NONE: { id: string }[] = []
+/**
+ * The loading row. It stands where the first finding will land, so when one
+ * does it cross-fades into it in place; while the run goes on, another waits
+ * under the list. When the run ends it fades out.
+ */
+function Scanning({ first, shown, compact, swapped }: { first?: boolean; shown: boolean; compact?: boolean; swapped?: boolean }) {
+  const { s } = useOv()
+  const on = !!s.run && shown
+  const rows = useWithLeaving(useMemo(() => (on ? [{ id: 'loading' }] : NONE), [on]))
+  return rows.map(({ item, leaving, arriving }) => (
+    // Out of the flow as it leaves the top, so the findings take its place at once.
+    <div key={item.id} data-scanning style={first && leaving ? { position: 'absolute' } : undefined}>
+      <Fold fade leaving={leaving} arriving={arriving || swapped}>
+        {compact ? (
+          <Skeleton w1={110} w2={70} inset={22} />
+        ) : (
+          <div style={{ opacity: 0.6 }}>
+            <Skeleton inset={22} />
+          </div>
+        )}
+      </Fold>
+    </div>
+  ))
+}
+
+function FindingsList({ swapped }: { swapped?: boolean }) {
   const { s, scrollToFinding } = useOv()
   const groups = useGrouped()
 
   return (
     <Body notice={<Alerts />} footer={<FindingsFooter />}>
       <Header right={<RunButton />}>Findings</Header>
+      <Scanning first shown={!groups.length} swapped={swapped} />
       <FindingGroups groups={groups} selectedId={s.popupId} onRow={(f) => scrollToFinding(f.id)} />
       <OtherPages />
-      {s.run && (
-        <div style={{ opacity: 0.6 }}>
-          <Skeleton inset={22} />
-        </div>
-      )}
+      <Scanning shown={groups.length > 0} />
     </Body>
   )
 }
 
-function FindingsExpanded() {
+function FindingsExpanded({ swapped }: { swapped?: boolean }) {
   const { s, d } = useOv()
   const groups = useGrouped()
   const flat = groups.flatMap((g) => g.items)
+  const [fadeIn] = useState(swapped ? FADE_IN : undefined)
   const sel = flat.find((f) => f.id === s.selectedId) ?? flat[0]
   useEffect(() => {
     if (sel && sel.id !== s.selectedId) d({ type: 'select', id: sel.id })
@@ -623,13 +701,13 @@ function FindingsExpanded() {
       <div style={{ padding: '12px 12px 0' }}>
         <Header right={<RunButton />}>Findings</Header>
       </div>
-      <div style={{ flex: '1 1 auto', minHeight: 0, display: 'flex' }}>
+      <div style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', animation: fadeIn }}>
         {/* Each column ends in its own actions: the list's on the left, this finding's on the right. */}
         <div style={{ width: 260, flex: '0 0 260px', minHeight: 0, display: 'flex', flexDirection: 'column', boxShadow: `inset -1px 0 0 ${C.hairline}` }}>
         <div ref={listFade.ref} style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '0 12px 12px', ...listFade.style }}>
           <FindingGroups groups={groups} compact flush selectedId={sel?.id ?? null} onRow={(f) => d({ type: 'select', id: f.id })} />
           <OtherPages compact />
-          {s.run && <Skeleton w1={110} w2={70} inset={22} />}
+          <Scanning shown compact />
         </div>
         <Foot>
           <FindingsFooter />
@@ -1454,6 +1532,10 @@ export function SettingsSection() {
         <Seg label="Pins on the page" value={s.settings.livePins} onChange={(v) => d({ type: 'settings', patch: { livePins: v } })} options={[['all', 'All'], ['errors', 'Issues'], ['off', 'None']]} />
       </Row>
       <Row>
+        <span>Balloon mode</span>
+        <Switch label="Balloon mode" on={s.settings.balloons} onChange={(v) => d({ type: 'settings', patch: { balloons: v } })} />
+      </Row>
+      <Row>
         <span>Theme</span>
         <Seg label="Theme" value={s.settings.theme} onChange={(v) => d({ type: 'settings', patch: { theme: v } })} options={[['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']]} />
       </Row>
@@ -1507,24 +1589,27 @@ export function SetupSection() {
   const command = `node "${root}/server/overlay-server.mjs" setup`
   const prompt = `Add Overlay to this project: run ${command} in the project folder. Then tell me to start a new session here, so Overlay connects.`
   const agent = s.link?.agent
+  const where = agent ? `Connected to ${agentName(agent)}` : s.link ? 'Waiting for your agent' : 'Not connected yet'
+  const next = agent ? 'You can run skills now.' : s.link ? 'Overlay is running. Start a new session there.' : 'Paste the prompt, then start a new session there.'
   return (
     <Body>
       <Header>
         <BackTitle onBack={() => d({ type: 'sub', sub: null })}>Set up your agent</BackTitle>
       </Header>
-      <Desc>Paste this into your agent, in your project. Then start a new session there.</Desc>
+      {/* Where it stands, first: the string ties on when your agent connects. */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: `${SP.item}px ${SP.item}px ${SP.section}px` }}>
+        <Illustration scene="connect" tied={!!agent} />
+        <span style={{ marginTop: SP.part }}>
+          <Swap id={where}>{where}</Swap>
+        </span>
+        <span style={{ ...T.meta, color: C.text3, marginTop: SP.line }}>
+          <Swap id={next}>{next}</Swap>
+        </span>
+      </div>
+      <GroupLabel>Paste this into your agent, in your project</GroupLabel>
       <Snippet text={prompt} label="Copy prompt" />
       <GroupLabel>Or in a terminal, in your project</GroupLabel>
       <Snippet text={command} label="Copy command" />
-      <div style={{ ...T.meta, color: C.text2, margin: `${SP.section}px ${SP.item}px 0` }}>
-        {agent ? (
-          <Status color={C.green}>Connected to {agentName(agent)}</Status>
-        ) : s.link ? (
-          <Status color={C.orange}>Overlay is running, waiting for your agent</Status>
-        ) : (
-          <Status color={C.icon}>Not connected yet. This updates when your agent starts Overlay.</Status>
-        )}
-      </div>
     </Body>
   )
 }

@@ -1,0 +1,640 @@
+// The pin: a balloon tied by a string to the corner of the element it's about.
+// Plain DOM and no React, so the string, the sway and the flight never cost a
+// render. 0,0 is the tie; the body rests at a place the caller gives. One loop
+// moves every balloon that's still moving, and stops when they've all settled.
+
+/** 22 wide, its knot 15.3 under its centre. */
+export const BODY = 'M0 -11C6.4 -11 11 -6.4 11 -.5C11 5.2 6.2 10.2 1.5 11.9L3 14.3Q3.5 15.3 2.4 15.3H-2.4Q-3.5 15.3 -3 14.3L-1.5 11.9C-6.2 10.2 -11 5.2 -11 -.5C-11 -6.4 -6.4 -11 0 -11Z'
+/** Where the knot starts to darken and where it's darkest: nothing at the neck, so it runs out of the balloon without a line. */
+export const NECK = [11.9, 15.3]
+/** The side away from the light: darkest at the lower right edge, washing out towards the top left. */
+export const DUSK = { x: -4, y: -5, r: 19, stops: [[0.3, 0], [0.62, 0.07], [0.82, 0.18], [1, 0.32]] }
+export const KNOT = 'M1.5 11.9L3 14.3Q3.5 15.3 2.4 15.3H-2.4Q-3.5 15.3 -3 14.3L-1.5 11.9Q0 12.5 1.5 11.9Z'
+/** The light on it: a stroke that follows the edge, and a dot where it ends. */
+export const SHINE = 'M-7.7 -2.2C-7.4 -4.9 -5.9 -7 -3.7 -8'
+export const GLINT = 'M-7.5 1.1h.01'
+export const CHECK = 'M-4.2 .2L-1.4 3L4.3 -3.2'
+const KNOT_Y = 15.3
+
+export interface Look {
+  /** Any CSS colour, a variable included. */
+  hue: string
+  ink: string
+  label: string
+}
+export interface Options extends Look {
+  /** The body's centre at rest, from the tie. */
+  at: [number, number]
+  green: string
+  greenInk: string
+  delay?: number
+  /** Already there: no landing. */
+  still?: boolean
+  reduced?: boolean
+  /** Motion slowed for review. */
+  slow?: number
+  /** In a picture on the panel, not on someone's page: no white edge, a string in this colour. Not `tied`, the string hangs loose; `dot` draws the tie. */
+  picture?: { cord: string; tied?: boolean; dot?: boolean; check?: boolean; art?: string }
+  /** How full it starts, 0 to 1. */
+  full?: number
+}
+
+type P = { x: number; y: number; px: number; py: number }
+const N = 7
+const STEP = 1 / 120
+/** Seconds a breath takes, while a fix is being made. */
+const BEAT = 0.95
+/** Each puff of air: when in the breath it's let go, how far out from the string, how big. Close ones run into one cloud. */
+const PUFFS = [[0, 0.4, 1.9], [0.08, 2.6, 1.3], [0.14, 0.2, 1.4], [0.5, 0.5, 1.8], [0.57, 2.4, 1.4], [0.65, 0.1, 1.3]]
+/** Seconds from letting go to gone. */
+const FLY = 1.15
+const NS = 'http://www.w3.org/2000/svg'
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+const r2 = (v: number) => Math.round(v * 100) / 100
+let ids = 0
+
+const awake = new Set<Balloon>()
+let raf = 0
+let last = 0
+function loop(t: number) {
+  // A long gap (a hidden tab, a slow frame) plays as one ordinary frame.
+  const dt = Math.min(0.034, last ? (t - last) / 1000 : 1 / 60)
+  last = t
+  for (const b of [...awake]) b.frame(dt)
+  if (awake.size) raf = requestAnimationFrame(loop)
+  else raf = last = 0
+}
+
+export class Balloon {
+  readonly svg: SVGSVGElement
+  private q: Record<'cast' | 'wide' | 'fade' | 'cordCast' | 'ring' | 'case' | 'cord' | 'tie' | 'body' | 'light' | 'mark' | 'num' | 'fill' | 'green' | 'greenClip' | 'check' | 'air' | 'bits', SVGElement>
+  private o: Options
+  private pts: P[] = []
+  // The knot: a spring toward its rest, so it overshoots a little and sways back.
+  private x = 0
+  private y = 0
+  private vx = 0
+  private vy = 0
+  private a = 0
+  private va = 0
+  /** Size, and how squashed: both springs too. */
+  private size = 1
+  private sq = 0
+  private vsq = 0
+  private t = 0
+  private phase = Math.random() * 6.28
+  private mode: 'tied' | 'landing' | 'flying' | 'popped' = 'tied'
+  private lift = 0
+  /** How full it is, and is getting. */
+  private full = 1
+  private fullTo = 1
+  private adrift = false
+  /** Where the string ends; moves only while it's carried to something new. */
+  private ax = 0
+  private ay = 0
+  private carried?: { since: number; from: [number, number]; to: [number, number]; at0: [number, number]; at1: [number, number] }
+  private down = false
+  private working = false
+  private from = 0
+  private quiet = 0
+  private acc = 0
+  private since = 0
+  private fixedAt = -1
+  private done?: () => void
+  private shards: { el: SVGElement; x: number; y: number; vx: number; vy: number; r: number; vr: number }[] = []
+
+  constructor(o: Options) {
+    this.o = o
+    const id = `ov-balloon-${++ids}`
+    const svg = (this.svg = document.createElementNS(NS, 'svg'))
+    svg.setAttribute('width', '1')
+    svg.setAttribute('height', '1')
+    svg.setAttribute('aria-hidden', 'true')
+    svg.style.cssText = 'position:absolute;overflow:visible;pointer-events:none;display:block'
+    // White edge, then the colour: it holds on any page. Every layer is flat.
+    svg.innerHTML = `
+      <defs><clipPath id="${id}g"><circle data-q="greenClip" cx="0" cy="14" r="0"/></clipPath><linearGradient id="${id}s" data-q="fade" gradientUnits="userSpaceOnUse"><stop stop-opacity=".2"/><stop offset="1" stop-opacity=".05"/></linearGradient><radialGradient id="${id}d" gradientUnits="userSpaceOnUse" cx="${DUSK.x}" cy="${DUSK.y}" r="${DUSK.r}">${DUSK.stops.map(([at, o]) => `<stop offset="${at}" stop-opacity="${o}"/>`).join('')}</radialGradient><linearGradient id="${id}k" gradientUnits="userSpaceOnUse" x1="0" y1="${NECK[0]}" x2="0" y2="${NECK[1]}"><stop stop-opacity="0"/><stop offset="1" stop-opacity=".24"/></linearGradient></defs>
+      <path data-q="wide" d="${BODY}" fill="#000" style="filter:blur(5px)"/>
+      <path data-q="cast" d="${BODY}" fill="#000" style="filter:blur(1.3px)"/>
+      <path data-q="cordCast" fill="none" stroke="url(#${id}s)" stroke-width="1.6" stroke-linecap="round" style="filter:blur(.5px)"/>
+      <circle data-q="ring" r="2.4" fill="#fff"/>
+      <path data-q="case" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path data-q="air" fill="#C4C4CB" stroke="#fff" stroke-width=".8" paint-order="stroke" style="opacity:0;transition:opacity .18s"/>
+      <g data-q="body">
+        <path data-edge d="${BODY}" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>
+        <path data-q="fill" d="${BODY}"/>
+        <path data-q="green" d="${BODY}" clip-path="url(#${id}g)"/>
+        <path d="${BODY}" fill="url(#${id}d)"/>
+        <path d="${KNOT}" fill="url(#${id}k)"/>
+        <g data-q="light" fill="none" stroke="#fff" stroke-linecap="round"><path d="${SHINE}" stroke-width="1.7" stroke-opacity=".78"/><path d="${GLINT}" stroke-width="1.7" stroke-opacity=".62"/></g>
+        <g data-q="mark"><text data-q="num" y="3.6" text-anchor="middle" style="font-size:11px;font-weight:500;font-variant-numeric:tabular-nums"></text><path data-q="check" d="${CHECK}" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1 2" stroke-dashoffset="1.2"/></g>
+      </g>
+      <path data-q="cord" fill="none" stroke="#18181B" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle data-q="tie" r="1.9" fill="#18181B"/>
+      <g data-q="bits"/>`
+    this.q = {} as typeof this.q
+    svg.querySelectorAll<SVGElement>('[data-q]').forEach((e) => (this.q[e.dataset.q as keyof typeof this.q] = e))
+    this.look(o)
+    if (o.picture) this.frameless(o.picture)
+    this.q.green.style.fill = o.green
+    this.q.check.style.stroke = o.greenInk
+    this.full = this.fullTo = this.size = o.full ?? 1
+    this.t = -(o.delay ?? 0) / 1000
+    const [x, y] = this.rest()
+    if (o.still || o.reduced) {
+      this.x = x
+      this.y = y
+      this.settleString()
+      if (!o.still) svg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: o.delay ?? 0, fill: 'backwards' })
+      this.draw()
+    } else this.land(o.delay)
+  }
+
+  /** The knot's rest: under the body, higher while its card is open or it's pointed at. */
+  private rest(): [number, number] {
+    const [x, y] = this.o.at
+    const side = Math.abs(x - this.ax) > 14 // beside its tie, at the top of a page: there's no room to rise
+    return [x, y + KNOT_Y - (side ? 0 : this.lift) + (this.down ? 4 : 0)]
+  }
+
+  private frameless({ cord, dot, check, art }: NonNullable<Options['picture']>) {
+    const { q } = this
+    for (const e of [q.ring, q.case, q.body.querySelector<SVGElement>('[data-edge]')!]) e.style.display = 'none'
+    q.cord.style.stroke = q.tie.style.fill = cord
+    q.air.style.cssText += `;stroke:none;fill:${cord};fill-opacity:.55`
+    if (!dot) q.tie.style.display = 'none'
+    if (art) q.green.insertAdjacentHTML('afterend', art)
+    if (!check) return
+    q.check.setAttribute('stroke-dashoffset', '0')
+    // Drawn once the balloon is up.
+    if (!this.o.still && !this.o.reduced) q.check.animate([{ strokeDashoffset: 1.2 }, { strokeDashoffset: 0 }], { duration: 300 * (this.o.slow ?? 1), delay: (this.o.delay ?? 0) + 520 * (this.o.slow ?? 1), easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' })
+  }
+
+  look(l: Look) {
+    this.o = { ...this.o, ...l }
+    this.q.fill.style.fill = l.hue
+    this.q.num.style.fill = l.ink
+    this.q.num.textContent = l.label
+  }
+
+  /** Blown up, or let down, to this much of its size. */
+  grow(to: number) {
+    if (this.fullTo === to) return
+    this.fullTo = to
+    if (this.o.reduced) this.full = this.size = to
+    this.wake()
+  }
+  /** Loose, and moving a little on its own. */
+  drift(on: boolean) {
+    this.adrift = on
+    this.wake()
+  }
+  /** The loose end of its string swings over to `to` and is tied there; the balloon comes after it, to `at`. */
+  tieTo(to: [number, number], at: [number, number], now = false) {
+    this.adrift = false
+    this.o.picture = { ...this.o.picture!, tied: true }
+    if (now || this.o.reduced) {
+      ;[this.ax, this.ay] = to
+      this.o.at = at
+      ;[this.x, this.y] = this.rest()
+      this.settleString()
+      this.draw()
+    } else this.carried = { since: this.t, from: [this.pts[0].x, this.pts[0].y], to, at0: this.o.at, at1: at }
+    this.wake()
+  }
+  /** Lets go of its tie, as it is. */
+  free(done?: () => void) {
+    this.done = done
+    if (this.o.reduced) return void (this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).onfinish = () => done?.())
+    if (this.mode === 'landing') this.arrive()
+    this.vy -= 60
+    this.letGo()
+    this.wake()
+  }
+
+  /** It moved to a new rest (the element is near an edge now). */
+  move(at: [number, number]) {
+    this.o.at = at
+    this.wake()
+  }
+
+  /** Blown up at the tie in two breaths, then let up until the string catches it. */
+  land(delay = 0) {
+    this.mode = 'landing'
+    this.t = -delay / 1000
+    this.x = 0
+    this.y = -1
+    this.vx = this.vy = this.a = this.va = this.sq = this.vsq = 0
+    this.size = 0
+    this.svg.style.opacity = delay ? '0' : ''
+    this.settleString(true)
+    this.draw()
+    this.wake()
+  }
+
+  point(on: boolean, from = 0) {
+    this.lift = on ? 3 : 0
+    // Brushed by the pointer: it gives a little, away from the side you came in on.
+    if (on) this.push(from * 34, 0)
+    this.wake()
+  }
+  open(on: boolean) {
+    this.lift = on ? 5 : 0
+    this.wake()
+  }
+  press(on: boolean) {
+    if (this.down === on) return
+    this.down = on
+    this.vsq += on ? 2.2 : -1.6
+    this.wake()
+  }
+  /** Two tugs on the string, when its row is pointed at. */
+  tug() {
+    if (this.mode !== 'tied' || this.o.reduced) return
+    this.vy += 95
+    this.vx += 22 * (this.phase > 3 ? 1 : -1)
+    this.vsq += 1.5
+    this.wake()
+  }
+  push(vx: number, vy: number) {
+    if (this.mode !== 'tied' || this.o.reduced) return
+    this.vx += vx
+    this.vy += vy
+    this.wake()
+  }
+  /** Its tie moved by this much on screen: the balloon is left behind for a moment. */
+  drag(dx: number, dy: number) {
+    if (this.mode !== 'tied' || this.o.reduced) return
+    const [rx, ry] = this.rest()
+    this.x = clamp(this.x - dx * 0.3, rx - 12, rx + 12)
+    this.y = clamp(this.y - dy * 0.3, ry - 7, ry + 9)
+    this.wake()
+  }
+
+  /** Its fix is being made: air is drawn up the string, and each breath swells it a little. */
+  work(on: boolean) {
+    if (this.working === on) return
+    this.working = on
+    this.from = this.t
+    this.q.air.style.opacity = on && !this.o.reduced ? '1' : '0'
+    // Reduce Motion: no air, so the numeral steps back instead.
+    if (this.o.reduced) this.q.num.style.opacity = on ? '.5' : '1'
+    this.wake()
+  }
+
+  /** Green runs up from the knot and the check draws. Then, if asked, it lets go. */
+  fix(fly: boolean, done?: () => void) {
+    this.work(false)
+    this.done = done
+    const ms = (v: number) => v * (this.o.slow ?? 1)
+    const quick = this.o.reduced
+    if (this.mode === 'landing') this.arrive()
+    this.q.greenClip.setAttribute('r', '30')
+    this.q.check.setAttribute('stroke-dashoffset', '0')
+    this.q.num.style.opacity = '0'
+    if (!quick && (fly || this.o.picture)) {
+      this.q.greenClip.animate([{ r: '0px' }, { r: '30px' }], { duration: ms(320), easing: 'cubic-bezier(.3,0,.3,1)' })
+      this.q.num.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms(140) })
+      this.q.check.animate([{ strokeDashoffset: 1.2 }, { strokeDashoffset: 0 }], { duration: ms(260), delay: ms(150), easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' })
+      this.vy -= 70
+      this.vsq -= 1.4
+    }
+    if (!fly) return
+    if (quick) {
+      const a = this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay: 700, fill: 'forwards' })
+      a.onfinish = () => done?.()
+      return
+    }
+    this.fixedAt = this.t
+    this.wake()
+  }
+
+  private letGo() {
+    this.mode = 'flying'
+    this.fixedAt = -1
+    this.since = this.t
+    for (const e of [this.q.tie, this.q.ring]) e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 * (this.o.slow ?? 1), fill: 'forwards' })
+    // The string was holding it back: the free end kicks up.
+    const end = this.pts[0]
+    end.py = end.y + 1.1
+    end.px = end.x - 0.5 * Math.sign(this.x || 1)
+  }
+
+  /** Swells, bursts, and the string drops. */
+  pop(done?: () => void) {
+    this.done = done
+    this.work(false)
+    if (this.o.reduced) {
+      this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).onfinish = () => done?.()
+      return
+    }
+    this.mode = 'popped'
+    this.since = this.t
+    const cy = this.y - KNOT_Y
+    const fill = this.q.fill.style.fill
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 6.283 + 0.35 + Math.random() * 0.3
+      const el = document.createElementNS(NS, 'path')
+      // Torn pieces, curled, no two alike.
+      const s = 0.75 + Math.random() * 0.55
+      el.setAttribute('d', i % 3 ? 'M-3.4 -1.2Q-.6 -3.6 3 -1.6Q3.6 .6 1.4 1.5Q-.6 .6 -2.2 1.9Q-3.8 .8 -3.4 -1.2Z' : 'M-2.4 -2.2Q.8 -2.8 2.5 -.2Q1.6 2.6 -.6 2.2Q-.9 .6 -2.6 .4Z')
+      el.style.fill = fill
+      el.dataset.s = String(s)
+      const v = 120 + Math.random() * 90
+      this.shards.push({ el, x: this.x + Math.cos(a) * 8, y: cy + Math.sin(a) * 9, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, r: a * 57, vr: (Math.random() - 0.5) * 900 })
+    }
+    this.wake()
+  }
+
+  /** Only fades: a filter hid it, nothing happened to it. */
+  fade(done?: () => void) {
+    this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 * (this.o.slow ?? 1), fill: 'forwards' }).onfinish = () => done?.()
+  }
+
+  destroy() {
+    awake.delete(this)
+    this.done = undefined
+    this.svg.remove()
+  }
+
+  private arrive() {
+    this.mode = 'tied'
+    this.size = this.full
+    this.svg.style.opacity = ''
+  }
+  private wake() {
+    this.quiet = 0
+    if (this.o.reduced) return void ([this.x, this.y] = this.rest(), this.settleString(), this.draw())
+    awake.add(this)
+    if (!raf) raf = requestAnimationFrame(loop)
+  }
+
+  frame(dt: number) {
+    this.acc += dt / (this.o.slow ?? 1)
+    while (this.acc >= STEP) {
+      this.acc -= STEP
+      this.tick(STEP)
+    }
+    this.draw()
+    const speed = Math.abs(this.vx) + Math.abs(this.vy) + Math.abs(this.va) * 6 + Math.abs(this.vsq) * 12
+    const loose = this.pts.reduce((m, p) => Math.max(m, Math.abs(p.x - p.px) + Math.abs(p.y - p.py)), 0)
+    this.quiet = this.mode === 'tied' && !this.working && !this.adrift && !this.carried && this.full === this.fullTo && this.fixedAt < 0 && speed < 0.6 && loose < 0.004 ? this.quiet + 1 : 0
+    if (this.quiet > 8) awake.delete(this)
+  }
+
+  private tick(h: number) {
+    this.t += h
+    if (this.t < 0) return
+    const t = this.t
+    if (this.mode === 'landing') {
+      this.svg.style.opacity = ''
+      // Two breaths in: to just under half, a catch, then full and a touch over.
+      const ease = (u: number) => 1 - (1 - clamp(u, 0, 1)) ** 3
+      this.size = t < 0.17 ? 0.46 * ease(t / 0.14) : 0.46 + 0.54 * ease((t - 0.17) / 0.24)
+      this.size *= this.full
+      if (t > 0.17 && t - h <= 0.17) this.vsq -= 3.4
+      if (t > 0.46) this.arrive()
+    }
+    if (this.fixedAt >= 0 && t - this.fixedAt > 0.62) this.letGo()
+
+    if (this.mode === 'flying') {
+      const f = t - this.since
+      // Up about 70px on a slow weave, easing off as it goes: it's gone before it has crossed the page.
+      const up = -(24 + 78 * Math.min(1, f / 0.35) * (1 - 0.35 * clamp((f - 0.6) / 0.6, 0, 1)))
+      const side = Math.cos(f * 3.1 + this.phase) * Math.min(20, f * 50)
+      this.size = 1 - 0.1 * clamp((f - 0.3) / (FLY - 0.3), 0, 1)
+      this.vy += (up - this.vy) * Math.min(1, h * 5)
+      this.vx += (side - this.vx) * Math.min(1, h * 4)
+      if (f > FLY) return this.finish()
+    } else if (this.mode === 'popped') {
+      const f = t - this.since
+      this.size = f < 0.07 ? 1 + 1.9 * f : 0
+      if (f >= 0.07 && !this.q.bits.childElementCount) {
+        this.shards.forEach((s) => this.q.bits.appendChild(s.el))
+        for (const e of [this.q.tie, this.q.ring]) e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 160, fill: 'forwards' })
+      }
+      if (f >= 0.07)
+        for (const s of this.shards) {
+          // Scraps of rubber: fast out, dragged to a stop by the air, then they fall.
+          const drag = Math.exp(-h * 6.5)
+          s.vx *= drag
+          s.vy = s.vy * drag + 620 * h
+          s.x += s.vx * h
+          s.y += s.vy * h
+          s.r += s.vr * h
+          s.vr *= drag
+        }
+      if (f > 0.62) return this.finish()
+    } else {
+      if (this.carried) {
+        const c = this.carried
+        const u = clamp((t - c.since) / 0.52, 0, 1)
+        const e = u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2
+        const mix = (a: number, b: number) => a + (b - a) * e
+        this.ax = mix(c.from[0], c.to[0])
+        this.ay = mix(c.from[1], c.to[1]) - Math.sin(u * Math.PI) * 8
+        this.o.at = [mix(c.at0[0], c.at1[0]), mix(c.at0[1], c.at1[1])]
+        if (u === 1) {
+          // Pulled tight as it catches.
+          this.carried = undefined
+          this.vy += 70
+        }
+      }
+      const held = this.mode === 'landing' && t < 0.24
+      const [tx, ty] = held ? [0, -1] : this.rest()
+      // While its fix is being made, a slow drift: alive, not busy.
+      const drift = this.working || this.adrift ? Math.sin(t * 2.1 + this.phase) * 1.2 : 0
+      const k = held ? 900 : 165
+      const c = held ? 60 : 12.5
+      this.vx += ((tx + drift - this.x) * k * 0.62 - this.vx * c * 0.62) * h
+      this.vy += ((ty - this.y) * k - this.vy * c) * h
+    }
+    if (this.mode !== 'popped' || t - this.since < 0.07) {
+      this.x += this.vx * h
+      this.y += this.vy * h
+    }
+    if (this.mode === 'tied') {
+      const u = this.working ? ((t - this.from) % BEAT) / BEAT : 0
+      const full = u > 0.62 ? 1 + 0.085 * Math.sin(((u - 0.62) / 0.38) * Math.PI) : 1
+      this.full += (this.fullTo - this.full) * Math.min(1, h * 4.5)
+      if (Math.abs(this.fullTo - this.full) < 0.001) this.full = this.fullTo
+      this.size += (full * this.full - this.size) * Math.min(1, h * 26)
+    }
+    // Leans into its own movement, a beat late.
+    const lean = clamp(this.vx * 0.22, -17, 17)
+    this.va += ((lean - this.a) * 120 - this.va * 13) * h
+    this.a += this.va * h
+    this.vsq += ((clamp(-this.vy * 0.00035, -0.06, 0.06) - this.sq) * 420 - this.vsq * 17) * h
+    this.sq += this.vsq * h
+    this.string(h)
+  }
+
+  private finish() {
+    awake.delete(this)
+    this.svg.style.display = 'none'
+    const d = this.done
+    this.done = undefined
+    d?.()
+  }
+
+  /** The string: a chain of points with a little weight, a little more string than it needs. */
+  private get loose() {
+    return !!this.o.picture && !this.o.picture.tied
+  }
+  private string(h: number) {
+    const p = this.pts
+    const tied = this.mode !== 'flying' && !this.loose
+    const held = this.mode !== 'popped' || this.t - this.since < 0.07
+    const [rx, ry] = [this.o.at[0], this.o.at[1] + KNOT_Y]
+    const full = Math.hypot(rx - this.ax, ry - this.ay) * 1.09
+    const far = Math.hypot(this.x - this.ax, this.y - this.ay)
+    const len = tied && held ? Math.max(far * 1.012, Math.min(full, far * 1.25 + 1)) : full
+    const seg = len / (N - 1)
+    const g = held ? 190 : 900
+    const drag = held ? 0.972 : 0.99
+    for (let i = 0; i < N; i++) {
+      const q = p[i]
+      const nx = q.x + (q.x - q.px) * drag
+      const ny = q.y + (q.y - q.py) * drag + g * h * h
+      q.px = q.x
+      q.py = q.y
+      q.x = nx
+      q.y = ny
+    }
+    for (let k = 0; k < 10; k++) {
+      if (tied) (p[0].x = this.ax), (p[0].y = this.ay)
+      if (held) (p[N - 1].x = this.x), (p[N - 1].y = this.y)
+      for (let i = 1; i < N; i++) {
+        const a = p[i - 1]
+        const b = p[i]
+        const dx = b.x - a.x
+        const dy = b.y - a.y
+        const d = Math.hypot(dx, dy) || 0.001
+        const m = ((d - seg) / d) * 0.5
+        const fa = i === 1 && tied ? 0 : 1
+        const fb = i === N - 1 && held ? 0 : 1
+        const w = fa + fb === 1 ? 2 : 1
+        a.x += dx * m * fa * w
+        a.y += dy * m * fa * w
+        b.x -= dx * m * fb * w
+        b.y -= dy * m * fb * w
+      }
+    }
+    if (tied) (p[0].x = this.ax), (p[0].y = this.ay)
+    if (held) (p[N - 1].x = this.x), (p[N - 1].y = this.y)
+  }
+  private settleString(flat = false) {
+    this.pts = Array.from({ length: N }, (_, i) => {
+      const u = i / (N - 1)
+      // Starts on the curve it will settle near, so nothing twitches on the first frame.
+      const b = flat ? 0 : Math.sin(u * Math.PI) * 2.2
+      const x = this.ax + (this.x - this.ax) * u + b
+      const y = this.ay + (this.y - this.ay) * u + b * 0.4
+      return { x, y, px: x, py: y }
+    })
+    if (!flat) for (let i = 0; i < 240; i++) this.string(STEP)
+    this.pts.forEach((p) => ((p.px = p.x), (p.py = p.y)))
+  }
+
+  /** Little puffs, let go by the tie, drifting up the open side of the string and into the knot. They keep clear of the string the whole way. */
+  private air() {
+    const p = this.pts
+    let d = ''
+    // The side the string curves away from, so there's room for them and its shadow falls the other way.
+    const lane = this.o.at[0] < 0 ? 1 : -1
+    PUFFS.forEach(([start, out, size], j) => {
+      const age = (this.t - this.from) / (BEAT * 1.25) - start
+      if (age < 0) return
+      const u = age % 1
+      // Slow to leave, quicker as the balloon takes it in.
+      const s = 0.1 + 0.86 * (0.55 * u + 0.45 * u * u)
+      const k = Math.min(s, 1) * (N - 1)
+      const i = Math.min(N - 2, Math.floor(k))
+      const dx = p[i + 1].x - p[i].x
+      const dy = p[i + 1].y - p[i].y
+      const l = Math.hypot(dx, dy) || 1
+      const r = r2(size * clamp(u / 0.28, 0, 1) * (1 - 0.3 * u) * clamp((1 - u) / 0.2, 0, 1))
+      const off = lane * (2.3 + r + (out + 0.5 + Math.sin(this.t * 3 + j * 2.1) * 0.5) * (1 - s * s))
+      const x = r2(p[i].x + dx * (k - i) - (dy / l) * off)
+      const y = r2(p[i].y + dy * (k - i) + (dx / l) * off)
+      d += `M${r2(x - r)} ${y}a${r} ${r} 0 1 0 ${r2(r * 2)} 0a${r} ${r} 0 1 0 ${r2(-r * 2)} 0Z`
+    })
+    return d
+  }
+
+  private curve(p: { x: number; y: number }[]) {
+    let d = `M${r2(p[0].x)} ${r2(p[0].y)}`
+    for (let i = 0; i < N - 1; i++) {
+      const a = p[Math.max(0, i - 1)]
+      const b = p[i]
+      const c = p[i + 1]
+      const e = p[Math.min(N - 1, i + 2)]
+      d += `C${r2(b.x + (c.x - a.x) / 6)} ${r2(b.y + (c.y - a.y) / 6)} ${r2(c.x - (e.x - b.x) / 6)} ${r2(c.y - (e.y - b.y) / 6)} ${r2(c.x)} ${r2(c.y)}`
+    }
+    return d
+  }
+
+  private draw() {
+    const p = this.pts
+    // A string tied to nothing keeps a little of its curl.
+    const line = this.loose ? p.map((c, i) => ({ x: c.x + Math.sin((1 - i / (N - 1)) * 7.5) * 1.1, y: c.y })) : p
+    const d = this.curve(line)
+    const { q } = this
+    if (this.working && !this.o.reduced) q.air.setAttribute('d', this.air())
+    q.case.setAttribute('d', d)
+    q.cord.setAttribute('d', d)
+    // How far off the page it is: the shadow slides down, softens and thins as it climbs.
+    const high = this.mode === 'flying' ? clamp((this.t - this.since) / 0.9, 0, 1) : 0
+    if (high) {
+      // Fades from a third of the way up, through a little blur, so there's no moment it stops being there.
+      const u = clamp((this.t - this.since - 0.32) / (FLY - 0.32), 0, 1)
+      const e = u * u * (3 - 2 * u)
+      this.svg.style.opacity = String(r2(1 - e))
+      this.svg.style.filter = e ? `blur(${r2(2.4 * e)}px)` : ''
+    }
+    const near = this.mode === 'landing' ? clamp(Math.hypot(this.x, this.y) / 14, 0, 1) : 1
+    const s = Math.max(0, this.size)
+    const sx = s * (1 - this.sq * 0.8)
+    const sy = s * (1 + this.sq)
+    const turn = `rotate(${r2(this.a)}) scale(${r2(sx * 100) / 100} ${r2(sy * 100) / 100}) translate(0 ${-KNOT_Y})`
+    q.body.setAttribute('transform', `translate(${r2(this.x)} ${r2(this.y)}) ${turn}`)
+    // Two shadows, lit from the upper left like the highlight: a tight one that keeps the edge crisp, and a wide one that says how high it floats.
+    const dx = 4 * near + 9 * high
+    const dy = 8.5 * near + 26 * high
+    q.cast.setAttribute('transform', `translate(${r2(this.x + 1.1 * near + 9 * high)} ${r2(this.y + 2.2 * near + 26 * high)}) ${turn}`)
+    q.cast.style.opacity = String(s === 0 ? 0 : r2(0.17 * (1 - high)))
+    q.wide.setAttribute('transform', `translate(${r2(this.x + dx)} ${r2(this.y + dy)}) ${turn}`)
+    q.wide.style.opacity = String(s === 0 ? 0 : r2(0.22 * (1 - 0.8 * high)))
+    // The string's shadow starts at the tie and parts from the string as it climbs, fading into the shadow of the knot.
+    const free = clamp(high * 5, 0, 1)
+    const lift = (c: { x: number; y: number }, i: number) => {
+      const k = Math.max(free, i / (N - 1))
+      return { x: c.x + dx * k, y: c.y + dy * k }
+    }
+    const end = lift(p[N - 1], N - 1)
+    for (const [k, v] of [['x1', p[0].x], ['y1', p[0].y], ['x2', end.x], ['y2', end.y]] as const) q.fade.setAttribute(k, String(r2(v)))
+    q.cordCast.setAttribute('d', this.curve(line.map(lift)))
+    q.cordCast.style.opacity = String(1 - high)
+    // The light stays where it is while the balloon turns under it, and the numeral stays level.
+    q.light.setAttribute('transform', `rotate(${r2(-this.a * 0.8)})`)
+    q.mark.setAttribute('transform', `rotate(${r2(-this.a)})`)
+    if (this.mode === 'popped') {
+      const f = this.t - this.since
+      q.bits.style.opacity = String(clamp((0.62 - f) / 0.26, 0, 1))
+      for (const e of [q.case, q.cord, q.cordCast]) e.style.opacity = String(clamp((0.6 - f) / 0.22, 0, 1))
+      for (const b of this.shards) b.el.setAttribute('transform', `translate(${r2(b.x)} ${r2(b.y)}) rotate(${r2(b.r)}) scale(${b.el.dataset.s})`)
+    }
+  }
+}
+
+/**
+ * Where the body rests for a tie at x, y in a page this wide: up and to the
+ * right, clear of the element; to the left when the page ends there; and beside
+ * the tie when there's no room above it.
+ */
+export function restFor(x: number, y: number, right: number): [number, number] {
+  const u = clamp((50 - y) / 34, 0, 1)
+  const out = 8 + 17 * u
+  const dir = x + out + 14 > right ? -1 : 1
+  return [Math.round(dir * out), Math.round(-32 + 33 * u)]
+}

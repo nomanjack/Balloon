@@ -113,6 +113,8 @@ export const SCENARIOS: Scenario[] = [
   { id: 'findings-empty-noagent', group: 'Findings', title: 'Nothing run yet, no agent', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'agent', on: false }); x.open('findings') } },
   { id: 'findings-noskills', group: 'Findings', title: 'Nothing run yet, no skills installed', size: 'panel', run: (x) => { x.proto({ findings: 0, skills: 0 }); x.open('findings') } },
   { id: 'findings-running', group: 'Findings', title: 'Running', size: 'panel', run: async (x) => { await running(x); x.open('findings') } },
+  { id: 'findings-running-empty', group: 'Findings', title: 'Running, nothing found yet', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'runStart', label: 'emil-design-eng', skillIds: [x.skill(1)] }); x.open('findings') } },
+  { id: 'findings-failed-empty', group: 'Findings', title: 'Run failed, nothing found', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.open('findings'); x.api.d({ type: 'runStart', label: 'emil-design-eng', skillIds: [x.skill(1)] }); x.api.d({ type: 'runStep', index: 0, status: 'failed' }); x.api.d({ type: 'runEnd' }) } },
   { id: 'findings-failed', group: 'Findings', title: 'Run failed', size: 'panel', run: (x) => failed(x, true) },
   { id: 'findings-noagent', group: 'Findings', title: 'No agent', size: 'panel', run: async (x) => { findings(x); await x.wait(50); noAgent(x); x.open('findings') } },
   { id: 'findings-pending', group: 'Findings', title: 'No agent, run waiting', size: 'panel', run: async (x) => { findings(x); await x.wait(50); noAgent(x); x.api.d({ type: 'pending', run: { label: 'emil-design-eng', skillIds: [x.skill(1)] } }); x.open('findings') } },
@@ -173,6 +175,7 @@ export const SCENARIOS: Scenario[] = [
     x.api.d({ type: 'reply', id, from: 'you', text: 'Is this intentional on the hero?' })
     x.api.d({ type: 'reply', id, from: 'agent', text: 'No. The hero subtitle inherits #a3a3a3 from the muted token. I can switch it to the body token.' })
   }) },
+  { id: 'first-find', group: 'On the page', title: 'First time: already found something', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'agent', on: false }); x.api.d({ type: 'first', to: 'found' }); x.api.d({ type: 'addFindings', items: [{ id: 'balloon:demo', source: 'balloon', sourceName: 'Text contrast', severity: 'error', rule: 'text contrast', message: 'Text is hard to read', detail: '2.4:1, needs 4.5:1', before: 'color: #a3a3a3', after: 'color: #737373', selector: '.hero-sub', label: 'p.hero-sub' }] }); await x.wait(50); x.api.d({ type: 'popup', id: 'balloon:demo' }) } },
   { id: 'popup-noagent', group: 'On the page', title: 'Popup, no agent (Copy prompt)', size: 'panel', run: (x) => popup(x, () => x.api.d({ type: 'agent', on: false })) },
   { id: 'pins-off', group: 'On the page', title: 'Pins off', size: 'panel', run: (x) => { findings(x); x.api.d({ type: 'settings', patch: { livePins: 'off' } }) } },
 

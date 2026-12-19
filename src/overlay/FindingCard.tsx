@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Finding } from './model'
 import { elementGone, useOv } from './store'
+import { CHECK } from './check'
 import { C, EASE_OUT, LINK, R, SP, T, nodeColor } from './tokens'
 import { Btn, Fold, Hold, I, MidEllipsis, Status, input as via, useScrollFade, wash } from './ui'
 import { rangeLabel, sameLayout, windowWidth } from './host'
@@ -32,16 +33,28 @@ function widthLine(w: number) {
   return `Seen at ${w}px wide${r ? ` (the layout for ${r})` : ''}`
 }
 
+/** Five lines of 18px and the field's 5px above and below. */
+const FIELD_MAX = 100
+
 export function FindingCard({ f, variant, notice, onDone }: { f: Finding; variant: 'popup' | 'detail'; notice?: React.ReactNode; onDone?: () => void }) {
-  const { s, d, fix, reply, copyText, scrollToFinding } = useOv()
+  const { s, d, fix, connectToFix, reply, copyText, scrollToFinding } = useOv()
   const [copied, setCopied] = useState<false | 'ok' | 'fail'>(false)
   const [threadOpen, setThreadOpen] = useState(f.thread.length > 0)
   const [draft, setDraft] = useState('')
   // Messages already there when the card opens arrive with it; only new ones animate in.
   const firstLen = useRef(f.thread.length).current
   const sentAtStart = useRef(!!f.replySent).current
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const card = useRef<HTMLDivElement>(null)
+  // The field is as tall as what's in it, up to five lines, then it scrolls.
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el) return
+    el.style.height = '0px'
+    const full = el.scrollHeight
+    el.style.height = `${Math.min(FIELD_MAX, Math.max(28, full))}px`
+    el.style.overflowY = full > FIELD_MAX ? 'auto' : 'hidden'
+  }, [draft, threadOpen])
   const lastFocus = useRef(s.replyFocus)
   // The agent's answer grows out of its typing bubble: the bubble stays where
   // the dots were and only the words fade in, so nothing blinks out between.
@@ -82,8 +95,13 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
     if (threadOpen && unfold) input.current?.focus({ preventScroll: true })
   }, [threadOpen, unfold])
 
-  const onFix = async () => {
+  // Found by the first look, with no agent yet: one press connects it and has this fixed.
+  const offer = f.source === CHECK && !s.agent
+  const offered = useRef(offer).current
+  const connecting = offer && s.agentConnecting
+  const onFix = async (e?: unknown, copy = !offer) => {
     if (!s.agent) {
+      if (!copy) return connectToFix(f.id)
       const ok = await copyText(promptFor(f))
       setCopied(ok ? 'ok' : 'fail')
       setTimeout(() => setCopied(false), 1400)
@@ -195,13 +213,19 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
               e.preventDefault()
               send()
             }}
-            style={{ display: 'flex', gap: SP.item }}
+            style={{ position: 'relative', display: 'flex' }}
           >
-            <input
+            <textarea
               ref={input}
+              rows={1}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
+                // Enter sends, Shift+Enter starts a line. Not while an input method is still composing.
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  send()
+                }
                 if (e.key === 'Escape') {
                   e.stopPropagation()
                   if (draft) setDraft('')
@@ -213,12 +237,15 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
               }}
               placeholder="Message your agent…"
               aria-label="Reply"
-              style={{ flex: 1, minWidth: 0, height: 28, borderRadius: R.chip, background: C.fill, border: 0, padding: '0 12px', ...T.control, outline: 'none' }}
+              style={{ flex: 1, minWidth: 0, height: 28, margin: 0, borderRadius: R.chip, background: C.fill, border: 0, padding: '5px 32px 5px 12px', resize: 'none', overflowWrap: 'anywhere', ...T.control, lineHeight: '18px', outline: 'none' }}
             />
-            {/* Glass, not filled: Fix stays the one filled button on the card. */}
-            <Btn kind="secondary" submit disabled={!draft.trim()} label="Send">
-              Send
-            </Btn>
+            {/* Inside the field, level with its last line: 4px in, so its circle follows the
+                field's corner. Not filled: Fix stays the one filled button on the card. */}
+            <span style={{ position: 'absolute', right: 4, bottom: 4, display: 'flex' }}>
+              <Btn kind="secondary" hit submit disabled={!draft.trim()} label="Send" title="Send" style={{ width: 20, height: 20, padding: 0, borderRadius: 10, justifyContent: 'center' }}>
+                {I.check(12)}
+              </Btn>
+            </span>
           </form>
         </div>
         </div>
@@ -241,9 +268,15 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           Dismiss
         </Btn>
         <div style={{ display: 'flex', gap: SP.block }}>
-          {!threadOpen && <Btn kind="quiet" onClick={openThread}>Reply</Btn>}
-          <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={fixing || fixed} // As wide as its words.
-            style={{ justifyContent: 'center', opacity: fixed || fixing ? 1 : undefined, color: fixed ? C.text2 : undefined }}>
+          {offer && !threadOpen ? (
+            <Btn kind="quiet" onClick={() => onFix(null, true)}>
+              <Hold all={['Copy prompt', 'Copied', 'Copy failed']}>{copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : 'Copy prompt'}</Hold>
+            </Btn>
+          ) : (
+            !threadOpen && <Btn kind="quiet" onClick={openThread}>Reply</Btn>
+          )}
+          <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={fixing || fixed || connecting} // As wide as its words.
+            style={{ justifyContent: 'center', opacity: fixed || fixing || connecting ? 1 : undefined, color: fixed ? C.text2 : undefined }}>
             {fixed ? (
               // The check sharpens in through 2px of blur, 150ms.
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, animation: sawFix ? `ov-blur-in 150ms ${EASE_OUT} both` : undefined }}>
@@ -254,9 +287,10 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
               // Reply stays put. While waiting (for your agent to pick it up,
               // then for the fix) it turns a ring inside Fix's own width.
               <Hold
-                all={s.agent ? ['Fix', 'Waiting for your agent…', 'Fixing…', ...(f.fixError ? ['Try again'] : [])] : ['Copy prompt', 'Copied', 'Copy failed']}
+                // Offered as Connect to fix: it keeps that width to the end, so nothing moves as it connects.
+                all={offered || offer ? ['Connect to fix', 'Connecting…', 'Fix', 'Waiting for your agent…', 'Fixing…', ...(f.fixError ? ['Try again'] : [])] : s.agent ? ['Fix', 'Waiting for your agent…', 'Fixing…', ...(f.fixError ? ['Try again'] : [])] : ['Copy prompt', 'Copied', 'Copy failed']}
               >
-                {fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
+                {offer ? (connecting ? 'Connecting…' : 'Connect to fix') : fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
               </Hold>
             )}
           </Btn>
@@ -264,6 +298,22 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
       </div>
       {/* In the popup the reason lands under the actions: the card grows down
           and the buttons you were about to press stay where they were. */}
+      {!detail && offer && s.agentError && (
+        <Fold arriving>
+          <span style={{ ...T.meta, display: 'block', color: C.text2, paddingTop: SP.part }}>
+            <Status color={C.red} ink={C.text2}>Couldn’t connect</Status> ·{' '}
+            <button
+              style={{ ...T.meta, ...LINK }}
+              onClick={() => {
+                d({ type: 'popup', id: null })
+                d({ type: 'open', section: 'settings', sub: { kind: 'setup' } })
+              }}
+            >
+              Set up your agent
+            </button>
+          </span>
+        </Fold>
+      )}
       {!detail && f.fixError && (
         <Fold arriving={!hadError}>
           <FixError f={f} folded />

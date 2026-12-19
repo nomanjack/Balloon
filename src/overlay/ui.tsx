@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { C, EASE_OUT, EIO, LINK, MONO, PRESS, R, SLOW, SP, T, TAB, inkOf, onMark, reduced } from './tokens'
+import { BODY } from './balloon'
 import {
   ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Folder, Globe,
   LayoutGrid, List, Play, Search, Shrink, Sliders, Stop, X,
@@ -152,8 +153,11 @@ export function Btn({
   focusOnMount,
   title,
   icon,
+  hit,
 }: {
   kind?: BtnKind
+  /** Smaller than 28px: keeps its look, takes a 28px-tall click. */
+  hit?: boolean
   /** Icon only: a 28px square of glass (Glaze's iconOnly glass button). */
   icon?: boolean
   onClick?: (e: React.MouseEvent) => void
@@ -178,12 +182,14 @@ export function Btn({
   }, [disabled])
   // Glass (Glaze): secondary and icon buttons rest on glass and fill on hover;
   // the primary keeps its colour and takes the glass material where it exists.
+  // A small one sits inside a field, which is already that fill, so it goes a step further.
   // A quiet icon has no housing: only a faint fill under the pointer.
   const glass = kind === 'secondary' || (icon && kind !== 'quiet')
-  const bg = kind === 'primary' ? (h ? C.primaryHover : C.primary) : glass ? (h ? C.fill : 'var(--ov-glass)') : icon && h ? C.hover : 'transparent'
+  const bg = kind === 'primary' ? (h ? C.primaryHover : C.primary) : glass ? (h ? (hit ? 'var(--ov-fill2)' : C.fill) : 'var(--ov-glass)') : icon && h ? C.hover : 'transparent'
   return (
     <button
       ref={el}
+      data-hit={hit ? '' : undefined}
       data-glass={kind === 'primary' ? 'accent' : glass ? '' : undefined}
       onKeyDown={(e) => {
         if (focusOnMount && e.repeat) e.preventDefault()
@@ -386,6 +392,17 @@ export function Status({ color, ink, children }: { color: string; ink?: string; 
   return <span style={{ minWidth: 0, maxWidth: '100%', ...wash(color, ink) }}>{children}</span>
 }
 
+/** Waiting on the agent: a small balloon fills up in two breaths, lets the air out, and goes again. The pin being fixed breathes at the same pace. */
+function Filling({ on }: { on: boolean }) {
+  const rm = reduced()
+  return (
+    <svg aria-hidden width={12} height={14} viewBox="-12 -12 24 28" fill="currentColor" style={{ flex: '0 0 12px', display: 'block' }}>
+      <path d={BODY} opacity={0.24} />
+      <path d={BODY} style={{ transformOrigin: '0 15px', animation: on ? (rm ? `ov-breathe ${1900 * SLOW}ms ease-in-out infinite` : `ov-fill ${1900 * SLOW}ms infinite`) : undefined }} />
+    </svg>
+  )
+}
+
 /**
  * A label that changes in place. The labels it can switch to are laid out in
  * the same cell, so the control keeps one width and never shifts its
@@ -414,13 +431,10 @@ export function Hold({ all, children, align = 'center' }: { all: string[]; child
         } as const
         if (waits(l))
           return (
-            // No width of its own: the ring centres on the cell the other labels set.
+            // No width of its own: the balloon centres on the cell the other labels set.
             <span key={l} aria-hidden={!on} style={{ ...fade, width: 0, justifySelf: 'center', alignSelf: 'center', display: 'flex', justifyContent: 'center' }}>
               <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{l}</span>
-              <span
-                aria-hidden
-                style={{ flex: '0 0 10px', width: 10, height: 10, borderRadius: '50%', border: '1.5px solid color-mix(in srgb, currentColor 30%, transparent)', borderTopColor: 'currentColor', animation: on ? 'ov-spin .6s linear infinite' : undefined }}
-              />
+              <Filling on={on} />
             </span>
           )
         return (
@@ -500,8 +514,10 @@ export function useWithLeaving<T extends { id: string }>(items: T[]) {
  * Folds its row in (arriving) or out (leaving). Leaving: it fades and shrinks
  * to 97% from its left edge in 120ms, then the gap closes (180ms ease-in-out).
  * Arriving: the room opens (200ms ease-in-out) while the row settles down 3px.
+ * `fade`: no room opening or closing, for a whole list landing at once; the
+ * panel's own resize carries the height.
  */
-export function Fold({ leaving, arriving, children }: { leaving?: boolean; arriving?: boolean; children: ReactNode }) {
+export function Fold({ leaving, arriving, fade, children }: { leaving?: boolean; arriving?: boolean; fade?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const runs = useRef<Animation[]>([])
   const seen = useRef<boolean | null>(null)
@@ -517,6 +533,15 @@ export function Fold({ leaving, arriving, children }: { leaving?: boolean; arriv
     const now = { opacity: cs.opacity, transform: cs.transform, height: `${el.offsetHeight}px` }
     runs.current.forEach((a) => a.cancel())
     runs.current = []
+    if (fade) {
+      const down = reduced() ? 'none' : 'translateY(-3px)'
+      runs.current = [
+        leaving
+          ? el.animate([{ opacity: moving ? now.opacity : '1' }, { opacity: '0' }], { duration: dur(120), easing: EASE_OUT, fill: 'forwards' })
+          : el.animate([moving ? { opacity: now.opacity, transform: now.transform } : { opacity: '0', transform: down }, { opacity: '1', transform: 'none' }], { duration: dur(220), easing: EASE_OUT, fill: 'backwards' }),
+      ]
+      return
+    }
     // Its own height, read with nothing playing.
     const h = el.offsetHeight
     const rm = reduced()
@@ -543,7 +568,9 @@ export function Fold({ leaving, arriving, children }: { leaving?: boolean; arriv
     ]
   }, [leaving]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={ref} data-fold aria-hidden={leaving || undefined} style={{ overflow: leaving || arriving ? 'hidden' : undefined, pointerEvents: leaving ? 'none' : undefined }}>
+    // flow-root: margins inside count the same while it's clipped and at rest. Without
+    // it they collapse out when the clip comes off, and the list jumps by a label's gap.
+    <div ref={ref} data-fold aria-hidden={leaving || undefined} style={{ display: 'flow-root', pointerEvents: leaving ? 'none' : undefined }}>
       {children}
     </div>
   )

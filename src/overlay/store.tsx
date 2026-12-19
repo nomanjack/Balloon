@@ -4,6 +4,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { Finding, NewFinding, Skill, SkillMode, SkillColor } from './model'
 import { windowWidth } from './host'
+import { CHECK } from './check'
 import type { RegistrySkill } from './registry'
 import { mockSkills } from '../../mock/skills'
 import { presetFindings } from '../../mock/findings'
@@ -44,6 +45,8 @@ export interface Settings {
   /** 'errors' means issues: errors and warnings. */
   livePins: 'errors' | 'all' | 'off'
   theme: 'auto' | 'dark' | 'light'
+  /** Pins are balloons on a string. Off: plain round pins. */
+  balloons: boolean
   /** Off skips the confirm page, except for runs that edit code. */
   askRun: boolean
   /** Each skill's pin colour, by skill name (so its copies in other folders share it). Saved with the rest. */
@@ -103,6 +106,10 @@ export interface State {
   hidden: boolean
   /** The real connection: the Overlay server answers, and the agent that started it. Null: no server (the prototype's mocked agent). */
   link: { agent: string | null } | null
+  /** The first time on a page: looking it over, then whether that turned something up. Null once you've met. */
+  first: 'looking' | 'found' | 'none' | null
+  /** Connect to fix: the finding to fix as soon as your agent is there. */
+  connectToFix: string | null
 }
 
 export type Action =
@@ -147,6 +154,8 @@ export type Action =
   | { type: 'hidden'; on: boolean }
   | { type: 'setSkills'; skills: Skill[] }
   | { type: 'link'; link: State['link'] }
+  | { type: 'first'; to: State['first'] }
+  | { type: 'connectToFix'; id: string | null }
 
 export function initialState(): State {
   const proto: Proto = { skills: 3, outcome: 'success', connect: 'works', fixes: 'work', findings: 'live' }
@@ -169,7 +178,7 @@ export function initialState(): State {
     agentError: null,
     typingId: null,
     scan: { active: false, shown: 0 },
-    settings: { livePins: 'all', theme: 'auto', askRun: true, skillColors: {}, skillModes: {} },
+    settings: { livePins: 'all', theme: 'auto', balloons: false, askRun: true, skillColors: {}, skillModes: {} },
     popupId: null,
     selectedId: null,
     replyFocus: 0,
@@ -181,6 +190,8 @@ export function initialState(): State {
     lastRunAt: 0,
     hidden: false,
     link: null,
+    first: null,
+    connectToFix: null,
   }
 }
 
@@ -244,7 +255,7 @@ export function reducer(s: State, a: Action): State {
       }
     }
     case 'connectFailed':
-      return { ...s, agentConnecting: false, agentError: a.reason, flash: s.open ? null : 'connectFailed' }
+      return { ...s, agentConnecting: false, connectToFix: null, agentError: a.reason, flash: s.open ? null : 'connectFailed' }
     case 'clearAgentError':
       return { ...s, agentError: null, flash: s.flash === 'connectFailed' ? null : s.flash }
     case 'typing':
@@ -395,6 +406,10 @@ export function reducer(s: State, a: Action): State {
       return { ...s, hidden: a.on }
     case 'link':
       return { ...s, link: a.link }
+    case 'first':
+      return { ...s, first: a.to }
+    case 'connectToFix':
+      return { ...s, connectToFix: a.id }
     case 'setSkills': {
       // The real list from your skill folders. A skill keeps the mode you gave it.
       const was = new Map(s.skills.map((k) => [k.id, k.mode]))
@@ -472,6 +487,11 @@ export function visibleFindings(s: State): Finding[] {
   })
 }
 
+/** What the first look turned up, until a skill has run. */
+export const firstFind = (s: State) => (s.lastRunAt > 0 ? undefined : s.findings.find((f) => f.source === CHECK))
+/** Something has really looked at this page: a skill, not only the first look. */
+export const looked = (s: State) => s.lastRunAt > 0 || s.findings.some((f) => f.source !== CHECK)
+
 export const isFromLastRun = (s: State, f: Finding) => s.lastRunAt > 0 && f.createdAt >= s.lastRunAt
 
 /** Findings in display order. The list and the keyboard share it. */
@@ -537,6 +557,8 @@ export interface Api {
   copyText: (text: string) => Promise<boolean>
   retryFailed: () => void
   connect: () => void
+  /** Connects, then fixes this finding. */
+  connectToFix: (id: string) => void
   rescanSkills: () => void
   scrollToFinding: (id: string) => void
 }

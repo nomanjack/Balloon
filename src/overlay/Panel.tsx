@@ -63,6 +63,8 @@ export function Panel() {
       const { maxH: cap, minH: least, railH: rh, open } = live.current
       const h = Math.min(cap, Math.max(hh, rh, least, floor.current))
       if (open) floor.current = h
+      // The page keeps to the same floor, or its header would dip when a row folds out.
+      house.style.setProperty('--ov-floor', `${floor.current}px`)
       house.style.transition = houseTransition('height 0s')
       house.style.height = `${h}px`
       const f = follow.current ?? (follow.current = { h: hh, raf: 0 })
@@ -339,7 +341,7 @@ const Content = memo(function Content({ maxH, minH, onHeight }: { maxH: number; 
 
   // Pages sit on the bottom edge at their own height.
   // A page shorter than the rail still fills the panel, so its header stays at the top.
-  const place: React.CSSProperties = { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: maxH, minHeight: minH }
+  const place: React.CSSProperties = { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: maxH, minHeight: `min(${maxH}px, max(${minH}px, var(--ov-floor, 0px)))` }
   const mode: SwapMode = instant.current ? 'none' : dir ? 'push' : resized ? 'blur' : 'section'
   return (
     <PageSwap k={key} dir={dir} mode={mode} page={pageRef}>

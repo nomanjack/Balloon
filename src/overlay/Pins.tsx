@@ -5,24 +5,28 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import type { Finding } from './model'
 import { elementGone, present, useHover, useOv, visibleFindings } from './store'
 import { isOverlayNode } from './dom'
-import { C, EASE_OUT, M, MONO, PIN_SHADOW, R, SLOW, Z, nodeColor, onMark, pageW, reduced } from './tokens'
+import { C, EASE_OUT, FRAME, M, MONO, PIN_SHADOW, R, SLOW, Z, nodeColor, onMark, pageW, reduced } from './tokens'
+import { Balloon, restFor } from './balloon'
 import { I, dur, enterLeave, input, tween } from './ui'
 import { FindingCard } from './FindingCard'
 import { hiddenNow, origin, ovQuery, peek } from './host'
 
 interface Placed {
   f: Finding
+  /** Where the string is tied: the element's top-right corner. */
   x: number
   y: number
+  /** The balloon's centre, from the tie. */
+  at: [number, number]
   rect: { left: number; top: number; width: number; height: number }
   /** No element to point at: the popup floats over the overlay instead. */
   floating?: boolean
 }
 
-/** Pin to pin: 22 plus its 1.5px ring each side, and 3 of air. */
+/** Pin to pin: 22 plus its 1.5px edge each side, and 3 of air. */
 const STEP = 28
 
-export function usePlacements(findings: Finding[]) {
+export function usePlacements(findings: Finding[], balloons: boolean) {
   const [placed, setPlaced] = useState<Placed[]>([])
   // Re-measure when the set of findings changes, not on every new array.
   const ref = useRef(findings)
@@ -53,12 +57,21 @@ export function usePlacements(findings: Finding[]) {
       const left = r.left + window.scrollX
       const top = r.top + window.scrollY
       // Top-right corner; extra findings on the same element step left.
-      let x = Math.max(14, Math.min(left + r.width - k * STEP, window.scrollX + vw - 14))
+      const right = window.scrollX + vw
+      // A round pin sits on the corner itself; a balloon floats off it.
+      const edge = balloons ? 4 : 14
+      const rest = (x: number, y: number): [number, number] => (balloons ? restFor(x, y, right) : [0, 0])
+      const tall = balloons ? 29 : 24
+      let x = Math.max(edge, Math.min(left + r.width - k * STEP, right - edge))
       let y = Math.max(top, 14)
       // Pins of neighbouring elements can land on each other: step left until
       // clear, and drop a line when there's no room on the left.
       const x0 = x
-      while (out.some((o) => Math.abs(o.x - x) < 23 && Math.abs(o.y - y) < 23)) {
+      const clear = () => {
+        const [bx, by] = rest(x, y)
+        return out.every((o) => Math.abs(o.x + o.at[0] - x - bx) >= 24 || Math.abs(o.y + o.at[1] - y - by) >= tall)
+      }
+      for (let i = 0; i < 200 && !clear(); i++) {
         x -= STEP
         if (x < 14) {
           x = x0
@@ -66,10 +79,10 @@ export function usePlacements(findings: Finding[]) {
         }
       }
       // Whole pixels: fractional scroll offsets otherwise blur pins and the popup.
-      out.push({ f, x: Math.round(x), y: Math.round(y), rect: { left, top, width: r.width, height: r.height } })
+      out.push({ f, x: Math.round(x), y: Math.round(y), at: rest(Math.round(x), Math.round(y)), rect: { left, top, width: r.width, height: r.height } })
     }
     setPlaced((prev) => (samePlacement(prev, out) ? prev : out))
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, balloons]) // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     measure()
   }, [measure])
@@ -129,7 +142,7 @@ export function usePlacements(findings: Finding[]) {
 
 function samePlacement(a: Placed[], b: Placed[]) {
   if (a.length !== b.length) return false
-  return a.every((p, i) => p.f === b[i].f && p.x === b[i].x && p.y === b[i].y && p.rect.width === b[i].rect.width && p.rect.height === b[i].rect.height)
+  return a.every((p, i) => p.f === b[i].f && p.x === b[i].x && p.y === b[i].y && p.at[0] === b[i].at[0] && p.at[1] === b[i].at[1] && p.rect.width === b[i].rect.width && p.rect.height === b[i].rect.height)
 }
 
 export function Pins() {
@@ -138,44 +151,30 @@ export function Pins() {
   const findings = visibleFindings(s).filter((f) => (filter === 'off' ? false : filter === 'errors' ? f.severity !== 'suggestion' : true))
   // The popup can outlive its pin's filter, so measure it separately.
   const popupFinding = s.findings.find((f) => f.id === s.popupId)
-  const placed = usePlacements(popupFinding && !findings.includes(popupFinding) ? [...findings, popupFinding] : findings)
+  const placed = usePlacements(popupFinding && !findings.includes(popupFinding) ? [...findings, popupFinding] : findings, s.settings.balloons)
   const [pinHover, setPinHover] = useState<string | null>(null)
   const rowHover = useHover()
   const outlineId = pinHover ?? rowHover
   const byId = new Map(findings.map((f) => [f.id, f]))
   const live = placed.filter((p) => byId.has(p.f.id)).map((p) => ({ ...p, f: byId.get(p.f.id)! }))
-  const [exiting, setExiting] = useState<Placed[]>([])
-  const prevLive = useRef<Placed[]>([])
-  useEffect(() => {
-    const now = new Set(live.map((p) => p.f.id))
-    const gone = prevLive.current.filter((p) => !now.has(p.f.id))
-    prevLive.current = live
-    // Back again (an undo): its entrance plays on its own, not in an old turn.
-    gone.forEach((p) => delays.current.delete(p.f.id))
-    if (!gone.length) return
-    window.setTimeout(() => gone.forEach((p) => leaveFrom.current.delete(p.f.id)), 200 * SLOW)
-    setExiting((e) => [...e.filter((x) => !gone.some((g) => g.f.id === x.f.id)), ...gone])
-    // Not cancelled by the next change, or these would stay behind, invisible but focusable.
-    window.setTimeout(() => setExiting((e) => e.filter((x) => !gone.includes(x))), 180 * SLOW)
-  }, [live.map((p) => p.f.id).join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const leaveFrom = useRef(new Map<string, { opacity: string; transform: string }>())
-  // A pin back before it finished leaving turns round from where it was.
-  const resume = new Map<string, { opacity: string; transform: string }>()
-  for (const p of exiting) {
-    if (!byId.has(p.f.id)) continue
-    const el = ovQuery(`[data-overlay-pin="${CSS.escape(p.f.id)}"][data-leaving]`)
-    if (el) resume.set(p.f.id, { opacity: getComputedStyle(el).opacity, transform: getComputedStyle(el).transform })
-    leaveFrom.current.delete(p.f.id)
-  }
-  // And one leaving mid-entrance leaves from where it had got to, not from full.
-  for (const p of prevLive.current) {
-    if (byId.has(p.f.id) || leaveFrom.current.has(p.f.id)) continue
-    const el = ovQuery(`[data-overlay-pin="${CSS.escape(p.f.id)}"]:not([data-leaving])`)
-    if (el) leaveFrom.current.set(p.f.id, { opacity: getComputedStyle(el).opacity, transform: getComputedStyle(el).transform })
-  }
+  // A pin that just went stays mounted until it has finished going: a dismissed
+  // one pops, one that's only filtered out fades.
+  const kept = useRef(new Map<string, Placed>())
+  const [, redraw] = useState(0)
+  const onGone = useCallback((id: string) => {
+    if (kept.current.delete(id)) redraw((n) => n + 1)
+  }, [])
+  const liveIds = new Set(live.map((p) => p.f.id))
+  const going = [...kept.current.values()].filter((p) => !liveIds.has(p.f.id))
+  useLayoutEffect(() => {
+    for (const p of live) kept.current.set(p.f.id, p)
+  })
+  useDragged()
   // Pins that arrive together come in turn, on uneven gaps (0, 50, 90, 120ms…).
   // Fixed per pin once given, so a redraw never restarts its entrance.
   const delays = useRef(new Map<string, number>())
+  // Back again (an undo): it comes in at once, not in an old turn.
+  going.forEach((p) => delays.current.delete(p.f.id))
   const fresh = live.filter((p) => !delays.current.has(p.f.id))
   fresh.forEach((p, k) => delays.current.set(p.f.id, k < 4 ? [0, 50, 90, 120][k] : Math.min(250, 120 + (k - 3) * 20)))
   // The outline answers a hover at once and fades out in 100ms.
@@ -197,7 +196,7 @@ export function Pins() {
   const ol = outline ?? fading
   const popup =
     placed.find((p) => p.f.id === s.popupId) ??
-    (popupFinding && elementGone(popupFinding) ? { f: popupFinding, x: 0, y: 0, rect: { left: 0, top: 0, width: 0, height: 0 }, floating: true } : undefined)
+    (popupFinding && elementGone(popupFinding) ? { f: popupFinding, x: 0, y: 0, at: [0, 0] as [number, number], rect: { left: 0, top: 0, width: 0, height: 0 }, floating: true } : undefined)
 
   return (
     <>
@@ -223,54 +222,85 @@ export function Pins() {
       {/* Match by id, not identity: a finding object is replaced whenever it
           changes (age, thread), and the old identity check hid its pin until
           the next re-measure. Always draw the current object. */}
-      {/* Pins that just went (dismissed, filtered, a preset swap) shrink out instead of vanishing. */}
-      {exiting.filter((p) => !byId.has(p.f.id)).map((p) => (
-        <Pin key={`out:${p.f.id}`} p={p} hue={nodeColor(p.f, s.settings.skillColors)} from={leaveFrom.current.get(p.f.id)} pulse={false} active={false} leaving onHover={noop} onToggle={noop} />
-      ))}
-      {live.map((p) => (
-        <Pin key={p.f.id} p={p} hue={nodeColor(p.f, s.settings.skillColors)} from={resume.get(p.f.id)} delay={delays.current.get(p.f.id) ?? 0} pulse={rowHover === p.f.id} active={s.popupId === p.f.id} onHover={setPinHover} onToggle={toggle} />
-      ))}
+      {[...live, ...going].map((p) => {
+        const leaving = !liveIds.has(p.f.id)
+        const Mark = s.settings.balloons ? Pin : Dot
+        return (
+          <Mark
+            key={p.f.id}
+            p={p}
+            hue={nodeColor(p.f, s.settings.skillColors)}
+            delay={delays.current.get(p.f.id) ?? 0}
+            pulse={rowHover === p.f.id}
+            active={s.popupId === p.f.id}
+            leaving={!leaving ? undefined : s.findings.find((f) => f.id === p.f.id)?.status === 'dismissed' ? 'pop' : 'fade'}
+            onHover={setPinHover}
+            onToggle={toggle}
+            onGone={onGone}
+          />
+        )
+      })}
     </div>
     {/* The popup sits above the panel; pins sit below it. */}
     <div data-overlay="popup-layer" style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, zIndex: Z + 3 }}>
-      <Popup placed={popup} />
+      {/* The card lines up with the balloon, not with where it's tied. */}
+      <Popup placed={popup && { ...popup, x: popup.x + popup.at[0], y: popup.y + popup.at[1] }} />
     </div>
     </>
   )
 }
 
-const noop = () => {}
+interface MarkProps {
+  p: Placed
+  hue: string
+  delay?: number
+  pulse: boolean
+  active: boolean
+  leaving?: 'pop' | 'fade'
+  onHover: (id: string | null) => void
+  onToggle: (id: string) => void
+  onGone: (id: string) => void
+}
 
-const Pin = memo(function Pin({ p, hue, from, delay = 0, pulse, active, leaving, onHover, onToggle }: { p: Placed; hue: string; from?: { opacity: string; transform: string }; delay?: number; pulse: boolean; active: boolean; leaving?: boolean; onHover: (id: string | null) => void; onToggle: (id: string) => void }) {
+/** The standard pin: a numbered circle on the element's corner, green with a check once fixed. */
+const Dot = memo(function Dot({ p, hue, delay = 0, pulse, active, leaving, onHover, onToggle, onGone }: MarkProps) {
   const { f } = p
   const fixed = f.status === 'fixed'
-  const fixing = f.status === 'fixing'
   const color = fixed ? C.green : hue
   const ref = useRef<HTMLButtonElement>(null)
-  const resumed = useRef(from).current
+  const run = useRef<Animation | null>(null)
+  const out = !!leaving
+  // In from 90% (200ms), out faster (120ms). Turned round halfway, it goes on from where it was.
   useLayoutEffect(() => {
-    if (!resumed) return
-    // Reduce Motion: it only fades, whatever size it was.
-    const out = { opacity: '0', transform: reduced() ? resumed.transform : 'translate(-50%,-50%) scale(.9)' }
-    const rest = { opacity: '1', transform: 'translate(-50%,-50%) scale(1)' }
-    ref.current?.animate([resumed, leaving ? out : rest], { duration: (leaving ? 120 : 200) * SLOW, easing: EASE_OUT, fill: leaving ? 'forwards' : 'none' })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    const el = ref.current!
+    if (FRAME) return void (out && onGone(f.id))
+    const was = run.current
+    const { opacity, scale } = getComputedStyle(el)
+    was?.cancel()
+    const small = reduced() ? '1' : '.9'
+    const from = was ? { opacity, scale: scale === 'none' ? '1' : scale } : { opacity: out ? '1' : '0', scale: out ? '1' : small }
+    const a = el.animate([from, out ? { opacity: '0', scale: small } : { opacity: '1', scale: '1' }], { duration: dur(out ? 120 : 200), delay: was || out ? 0 : delay * SLOW, easing: EASE_OUT, fill: out ? 'both' : 'backwards' })
+    run.current = a
+    a.onfinish = () => {
+      if (out) return onGone(f.id)
+      if (run.current === a) run.current = null
+    }
+  }, [out]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <button
       ref={ref}
-      data-leaving={leaving || undefined}
       data-overlay-pin={f.id}
       aria-label={`Finding ${f.n}: ${f.message}`}
-      {...enterLeave(() => onHover(f.id), () => onHover(null))}
+      {...enterLeave<HTMLButtonElement>(() => onHover(f.id), () => onHover(null))}
       onClick={(e) => {
         e.stopPropagation()
         onToggle(f.id)
       }}
       style={{
         position: 'absolute',
+        left: -11,
+        top: -11,
         // Placed with a transform, not left/top: moving a pin never lays the page out.
-        left: 0,
-        top: 0,
         translate: `${p.x}px ${p.y}px`,
         width: 22,
         height: 22,
@@ -279,17 +309,15 @@ const Pin = memo(function Pin({ p, hue, from, delay = 0, pulse, active, leaving,
         color: onMark(color),
         fontSize: 11, // mark: numeral in the 22px pin
         fontWeight: 500,
+        fontVariantNumeric: 'tabular-nums',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        transform: `translate(-50%,-50%) scale(${active ? 1.12 : 1})`,
+        transform: active ? 'scale(1.12)' : 'none',
         boxShadow: `0 0 0 1.5px ${MONO[0]}, ${PIN_SHADOW}`,
-        // In from 90% (200ms), out faster (120ms).
-        animation: resumed ? undefined : leaving ? `ov-pin-out ${M.pinOut} ${EASE_OUT} forwards` : `ov-pin-in ${reduced() ? `150ms ${EASE_OUT}` : M.pinIn} ${delay * SLOW}ms backwards`,
-        pointerEvents: leaving ? 'none' : undefined,
+        pointerEvents: out ? 'none' : undefined,
         // No glide between places: a pin is where its element is.
-        transition: `background .3s ease, transform .15s ${EASE_OUT}, scale .15s ${EASE_OUT}`,
-        fontVariantNumeric: 'tabular-nums',
+        transition: `background .3s ease, transform .15s ${EASE_OUT}`,
         cursor: 'pointer',
       }}
     >
@@ -297,10 +325,146 @@ const Pin = memo(function Pin({ p, hue, from, delay = 0, pulse, active, leaving,
       {/* 28px to click, 22px to see. */}
       <span data-hit-pin aria-hidden />
       {pulse && <span aria-hidden style={{ position: 'absolute', inset: -3, borderRadius: '50%', border: `2px solid color-mix(in srgb, ${color} 45%, transparent)`, pointerEvents: 'none', animation: 'ov-pulse 1s ease-out infinite' }} />}
-      {fixing && <span aria-hidden style={{ position: 'absolute', inset: -5, borderRadius: '50%', border: '2px solid transparent', borderTopColor: color, borderRightColor: color, animation: 'ov-spin .5s linear infinite' }} />}
+      {f.status === 'fixing' && <span aria-hidden style={{ position: 'absolute', inset: -5, borderRadius: '50%', border: '2px solid transparent', borderTopColor: color, borderRightColor: color, animation: 'ov-spin .5s linear infinite' }} />}
     </button>
   )
-}, (a, b) => a.p.f === b.p.f && a.hue === b.hue && a.p.x === b.p.x && a.p.y === b.p.y && a.pulse === b.pulse && a.active === b.active && a.leaving === b.leaving && a.onHover === b.onHover && a.onToggle === b.onToggle)
+})
+
+const tied = new Set<{ b: Balloon; y: () => number }>()
+/** The page scrolls, the ties go with it, and the balloons are left behind for a moment. */
+function useDragged() {
+  useEffect(() => {
+    let x = window.scrollX
+    let y = window.scrollY
+    const on = () => {
+      const dx = window.scrollX - x
+      const dy = window.scrollY - y
+      x += dx
+      y += dy
+      // A jump (a link, a finding scrolled to from far away) isn't a pull.
+      if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return
+      for (const t of tied) if (t.y() > y - 60 && t.y() < y + window.innerHeight + 60) t.b.drag(-dx, -dy)
+    }
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
+}
+
+/**
+ * React says what the pin is (open, being fixed, fixed, dismissed); the balloon
+ * moves itself. Once fixed it lets go and is gone from the page; it's back,
+ * green and tied, while that finding's card is open.
+ */
+const Pin = memo(function Pin({ p, hue, delay = 0, pulse, active, leaving, onHover, onToggle, onGone }: MarkProps) {
+  const { f, at } = p
+  const fixed = f.status === 'fixed'
+  const fixing = f.status === 'fixing'
+  const [away, setAway] = useState(fixed && !active)
+  // Counts up to tie a new balloon where the last one left from.
+  const [turn, setTurn] = useState(0)
+  const host = useRef<HTMLSpanElement>(null)
+  const bal = useRef<Balloon | null>(null)
+  const flying = useRef(false)
+  const now = useRef({ p, hue, delay, fixed, fixing, active })
+  now.current = { p, hue, delay, fixed, fixing, active }
+  const was = useRef({ fixed, fixing, active, pulse, leaving: undefined as typeof leaving, x: p.x, y: p.y })
+
+  useLayoutEffect(() => {
+    if (away || !host.current) return
+    const o = now.current
+    const b = new Balloon({ hue: o.hue, ink: onMark(o.hue), label: String(o.p.f.n), at: o.p.at, green: C.green, greenInk: onMark(C.green), delay: turn ? 0 : o.delay * SLOW, still: FRAME, reduced: reduced(), slow: SLOW })
+    host.current.appendChild(b.svg)
+    flying.current = false
+    if (o.fixed) b.fix(false)
+    else if (o.fixing) b.work(true)
+    if (o.active) b.open(true)
+    const t = { b, y: () => now.current.p.y }
+    tied.add(t)
+    bal.current = b
+    return () => {
+      tied.delete(t)
+      bal.current = null
+      b.destroy()
+    }
+  }, [away, turn]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    bal.current?.look({ hue, ink: onMark(hue), label: String(f.n) })
+  }, [hue, f.n])
+  useLayoutEffect(() => {
+    bal.current?.move(at)
+  }, [at[0], at[1]]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    const w = was.current
+    was.current = { fixed, fixing, active, pulse, leaving, x: p.x, y: p.y }
+    const again = () => {
+      flying.current = false
+      setAway(false)
+      setTurn((n) => n + 1)
+    }
+    const b = bal.current
+    if (leaving) {
+      if (w.leaving) return
+      if (!b) return onGone(f.id)
+      return leaving === 'pop' ? b.pop(() => onGone(f.id)) : b.fade(() => onGone(f.id))
+    }
+    // Undone before it had finished going.
+    if (w.leaving) return fixed && !active ? setAway(true) : again()
+    if (w.fixing !== fixing) b?.work(fixing)
+    if (!w.fixed && fixed) {
+      flying.current = true
+      if (b) b.fix(true, () => setAway(true))
+      else setAway(true)
+    } else if (w.fixed && !fixed) again()
+    if (w.active !== active) {
+      b?.open(active)
+      if (active && away) again()
+      else if (!active && fixed && !flying.current) b?.fade(() => setAway(true))
+    }
+    if (pulse && !w.pulse) b?.tug()
+    // Its element moved under it (a panned canvas, a layout change): the string pulls it along.
+    const dx = p.x - w.x
+    const dy = p.y - w.y
+    if ((dx || dy) && Math.abs(dx) + Math.abs(dy) < 300) b?.drag(dx, dy)
+  })
+
+  return (
+    <span data-pin style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, translate: `${p.x}px ${p.y}px` }}>
+      <span ref={host} aria-hidden />
+      {!away && !leaving && (
+        <button
+          data-overlay-pin={f.id}
+          aria-label={`Finding ${f.n}: ${f.message}`}
+          {...enterLeave<HTMLButtonElement>(
+            (e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              bal.current?.point(true, e.clientX < r.left + r.width / 2 ? 1 : -1)
+              onHover(f.id)
+            },
+            () => {
+              bal.current?.press(false)
+              bal.current?.point(false)
+              if (now.current.active) bal.current?.open(true)
+              onHover(null)
+            },
+          )}
+          onPointerDown={() => bal.current?.press(true)}
+          onPointerUp={() => bal.current?.press(false)}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggle(f.id)
+          }}
+          // The balloon is drawn beside this: what you press holds still while it sways.
+          style={{ position: 'absolute', left: at[0] - 11, top: at[1] - 11, width: 22, height: 22, borderRadius: '50%', cursor: 'pointer' }}
+        >
+          {/* 28px to click, 22px to see. */}
+          <span data-hit-pin aria-hidden />
+        </button>
+      )}
+    </span>
+  )
+}, (a, b) => a.p.f === b.p.f && a.hue === b.hue && a.p.x === b.p.x && a.p.y === b.p.y && a.p.at[0] === b.p.at[0] && a.p.at[1] === b.p.at[1] && a.pulse === b.pulse && a.active === b.active && a.leaving === b.leaving && a.onHover === b.onHover && a.onToggle === b.onToggle && a.onGone === b.onGone)
 
 const POP_W = 300
 
