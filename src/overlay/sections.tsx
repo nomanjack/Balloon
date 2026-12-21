@@ -391,12 +391,12 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
         </EmptyBtn>
       )
       // A real agent starts when it's asked to, not when Run is pressed.
-      if (queued) return page('running', 'Waiting for your agent', 'Ask it to check Overlay to start the run.', stop)
+      if (queued) return page('running', 'Waiting for your agent', 'Ask it to check Balloon to start the run.', stop)
       return page('running', 'Checking this page', `Running ${run.label} on this page.`, stop)
     }
     if (s.agentError) {
       const long = s.agentError.length > 44
-      return page('noagent', 'Agent didn’t connect', long ? 'Set up Overlay in your agent to connect.' : `${s.agentError.replace(/\.$/, '')}.`, long ? <EmptyBtn onClick={setup}>Set up your agent</EmptyBtn> : retryConnect('Try again'), s.agentError)
+      return page('noagent', 'Agent didn’t connect', long ? 'Set up Balloon in your agent to connect.' : `${s.agentError.replace(/\.$/, '')}.`, long ? <EmptyBtn onClick={setup}>Set up your agent</EmptyBtn> : retryConnect('Try again'), s.agentError)
     }
     if (!s.agent) {
       if (s.pending) return page('noagent', 'No agent connected', `Connect one to run ${s.pending.label}.`, retryConnect('Connect'))
@@ -404,8 +404,8 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
       return page('noagent', 'No agent connected', 'Connect your coding agent to run skills.', <EmptyBtn onClick={setup}>Set up your agent</EmptyBtn>)
     }
     if (runResult && !runResult.added && runResult.failed.length)
-      return page('first', 'The last run failed', runResult.reason ? `${runResult.reason.replace(/\.$/, '')}.` : 'Your agent didn’t say why. Try it again.', <EmptyBtn onClick={retryFailed}>Try again</EmptyBtn>)
-    if (runResult && !runResult.added && runResult.stopped) return page('first', 'The run was stopped', 'Run it again to check the whole page.', rerun)
+      return page('failed', 'The last run failed', runResult.reason ? `${runResult.reason.replace(/\.$/, '')}.` : 'Your agent didn’t say why. Try it again.', <EmptyBtn onClick={retryFailed}>Try again</EmptyBtn>)
+    if (runResult && !runResult.added && runResult.stopped) return page('stopped', 'The run was stopped', 'Run it again to check the whole page.', rerun)
     // "No open issues" only once something has looked.
     if (looked(s)) return page('clear', 'No open issues here', 'Run a skill again after your next change.', rerun)
     if (!s.skills.length) return page('first', 'No skills installed', 'Add one to start checking this page.', <EmptyBtn onClick={skills}>Add skills</EmptyBtn>)
@@ -982,7 +982,7 @@ function useRegistryInstall(k: RegistrySkill, installed: boolean) {
       d({ type: 'skill', id: k.name, patch: { tag: 'new' } })
     } else if (r === null) {
       setSt('failed')
-      setErr('Your agent’s Overlay server isn’t running')
+      setErr('Your agent’s Balloon server isn’t running')
     } else {
       setSt('failed')
       setErr(r.error ?? 'Install failed')
@@ -1577,7 +1577,7 @@ export function SettingsSection() {
         </div>
         <Switch label="Ask before running" on={s.settings.askRun} onChange={(v) => d({ type: 'settings', patch: { askRun: v } })} />
       </Row>
-      <GroupLabel>Overlay</GroupLabel>
+      <GroupLabel>Balloon</GroupLabel>
       <Row first>
         <div style={{ minWidth: 0 }}>
           Pins on the page
@@ -1641,7 +1641,7 @@ export function SetupSection() {
   const { s, d } = useOv()
   const root = process.env.NEXT_PUBLIC_OVERLAY_ROOT ?? 'overlay'
   const command = `node "${root}/server/overlay-server.mjs" setup`
-  const prompt = `Add Overlay to this project: run ${command} in the project folder. Then tell me to start a new session here, so Overlay connects.`
+  const prompt = `Add Balloon to this project: run ${command} in the project folder. Then tell me to start a new session here, so Balloon connects.`
   const agent = s.link?.agent
   const where = agent ? `Connected to ${agentName(agent)}` : s.link ? 'Waiting for your agent' : 'No agent connected'
   const next = agent ? 'You can now run skills on this page.' : s.link ? 'Start a new session in your project.' : 'Paste the prompt below into your agent.'

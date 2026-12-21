@@ -198,7 +198,7 @@ export function Panel() {
       data-overlay="panel"
       role="dialog"
       aria-modal={false}
-      aria-label="Overlay panel"
+      aria-label="Balloon panel"
       style={{
         position: 'fixed',
         zIndex: Z + 1,

@@ -205,7 +205,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           {/* Your agent answers when it next checks Overlay: say so, rather than show dots for nothing. */}
           {s.agent && f.replySent && s.typingId !== f.id && (
             <Fold arriving={!sentAtStart}>
-              <span style={{ ...T.meta, display: 'block', color: C.text3 }}>Sent. Your agent answers when you ask it to check Overlay.</span>
+              <span style={{ ...T.meta, display: 'block', color: C.text3 }}>Sent. Your agent answers when you ask it to check Balloon.</span>
             </Fold>
           )}
           <form

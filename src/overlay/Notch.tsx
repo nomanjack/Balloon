@@ -63,6 +63,10 @@ export function messageFor(s: State): Message | null {
   // Open findings: the counts, said as a sentence.
   if (open.length) return { id: 'findings', dot: N.text, text: countsText(open) }
   // "Clear" only once something has looked: before any run there's nothing to be clear of.
+  // Cut short with nothing found isn't clear: the page hasn't been checked.
+  const cut = s.runResult && !s.runResult.added ? s.runResult : null
+  if (cut?.stopped) return { id: 'stopped', dot: N.idle, text: 'Run stopped' }
+  if (cut?.failed.length) return { id: 'finished', dot: C.red, text: `Last run failed · ${ago(s.lastRunAt)}`, action: { kind: 'retry', label: 'Retry', style: 'link' } }
   if (s.lastRunAt > 0) return { id: 'clear', dot: C.green, text: `All clear · ${ago(s.lastRunAt)}` }
   return looked(s) ? { id: 'clear', dot: C.green, text: 'All clear' } : { id: 'idle', dot: N.idle, muted: true, text: 'Click to run a skill' }
 }
@@ -212,7 +216,7 @@ export function Notch() {
     <div
       data-overlay="notch"
       role={isOpen ? 'button' : 'toolbar'}
-      aria-label={isOpen ? `Close panel. ${counts}` : 'Overlay'}
+      aria-label={isOpen ? `Close panel. ${counts}` : 'Balloon'}
       {...enterLeave(() => setOver(true), () => setOver(false))}
       onFocus={(e) => e.currentTarget === e.target && e.currentTarget.matches(':focus-visible') && setOver(true)}
       onBlur={() => setOver(false)}

@@ -344,7 +344,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
           const p = sRef.current.pending
           if (p) later(50, () => startRunRef.current(p.label, p.skillIds))
         } else if (link.current.on || st) {
-          d({ type: 'connectFailed', reason: 'Your agent isn’t running Overlay. Add it to your agent’s MCP settings and start a session.' })
+          d({ type: 'connectFailed', reason: 'Your agent isn’t running Balloon. Add it to your agent’s MCP settings and start a session.' })
         } else connectMock()
       })
       return
@@ -604,12 +604,15 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
     return () => clearTimeout(t)
   }, [s.undo])
 
+  const hasFindings = visibleFindings(s).length > 0
   // A clean result is news for 6s; a failure stays until you retry, dismiss or rerun.
   useEffect(() => {
     if (!s.runResult || s.runResult.failed.length || FRAME) return
+    // Cut short with nothing found: the page hasn't been checked, so it can't go on to say there are no issues.
+    if (s.runResult.stopped && !hasFindings) return
     const t = setTimeout(() => d({ type: 'clearResult' }), 6000)
     return () => clearTimeout(t)
-  }, [s.runResult])
+  }, [s.runResult, hasFindings])
   // "Nothing new" doesn't need you to open the panel to go away.
   useEffect(() => {
     if (s.finishedNew !== 0 || s.runResult?.failed.length || FRAME) return

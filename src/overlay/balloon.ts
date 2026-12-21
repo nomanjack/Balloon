@@ -10,20 +10,22 @@ export const NECK = [11.9, 15.3]
 // Lit like a product shot: a big soft key light from the upper left, and a rim
 // light behind on the right. Nothing is shaded with black. Every shade is the
 // balloon's own colour, deeper, so it stays clean where it turns away.
+/** Older browsers, without relative colours or with the first draft of them, get a plain mix: without it they'd shade in black. */
+const RICH = typeof CSS === 'undefined' || CSS.supports('color', 'oklch(from red calc(l + (1 - l) * .5) calc(c * 1.1) calc(h + 10))')
 /** Its colour is `--ov-lit`; `--ov-turn` moves the hue of its shades, in degrees. */
-const tone = (l: string, c: number, turn = true) => `oklch(from var(--ov-lit) ${l} calc(c * ${c}) ${turn ? 'calc(h + var(--ov-turn))' : 'h'})`
+const tone = (l: string, c: number, turn: boolean, plain: string) => (RICH ? `oklch(from var(--ov-lit) ${l} calc(c * ${c}) ${turn ? 'calc(h + var(--ov-turn))' : 'h'})` : `color-mix(in srgb, var(--ov-lit) ${plain})`)
 /** Turned away from the light. */
-export const DEEP = tone('calc(l * .8)', 1.12)
+export const DEEP = tone('calc(l * .8)', 1.12, true, '80%, #000')
 /** In a fold. */
-export const DARK = tone('calc(l * .6)', 1)
+export const DARK = tone('calc(l * .6)', 1, true, '58%, #000')
 /** Facing it. */
-export const GLOW = tone('calc(l + (1 - l) * .55)', 0.8, false)
+export const GLOW = tone('calc(l + (1 - l) * .55)', 0.8, false, '52%, #fff')
 /** What it throws on the page: light that came through the rubber. */
-export const CAST = tone('calc(l * var(--ov-cast, .72))', 0.9)
+export const CAST = tone('calc(l * var(--ov-cast, .72))', 0.9, false, '70%, #000')
 /** Yellow and orange go olive and brown as they darken, so their shades lean to red. */
 export const turnOf = (hue: string) => (/yellow/.test(hue) ? -28 : /orange/.test(hue) ? -12 : 0)
 /** The colour under studio light, for pictures. Pins keep the exact hue: their numerals are checked against it. */
-export const bright = (hue: string) => `oklch(from ${hue} calc(l + (1 - l) * .14) calc(c * 1.08) h)`
+export const bright = (hue: string) => (RICH ? `oklch(from ${hue} calc(l + (1 - l) * .14) calc(c * 1.08) h)` : `color-mix(in srgb, ${hue} 92%, #fff)`)
 // Typed, so the light can cross from one colour to the next with the balloon.
 if (typeof window !== 'undefined')
   try {
@@ -90,8 +92,8 @@ export interface Options extends Look {
   reduced?: boolean
   /** Motion slowed for review. */
   slow?: number
-  /** In a picture on the panel, not on someone's page: no white edge, a string in this colour. Not `tied`, the string hangs loose; `dot` draws the tie. `body` is another outline on the same neck, `tilt` how far it leans at rest, in degrees. `cords` draw the string instead of it, so it can hang on its own, and `knob` is where it's tied; both wait for the balloon. */
-  picture?: { cord: string; tied?: boolean; dot?: boolean; check?: boolean; art?: string; body?: string; tilt?: number; cords?: SVGPathElement[]; knob?: SVGElement | null }
+  /** In a picture on the panel, not on someone's page: no white edge, a string in this colour. Not `tied`, the string hangs loose; `dot` draws the tie. `art` is printed on the rubber, `patch` stuck on top of it. `body` is another outline on the same neck, `tilt` how far it leans at rest, in degrees. `cords` draw the string instead of it, so it can hang on its own, and `knob` is where it's tied; both wait for the balloon. `mover` is the box the whole drawing sits in: the balloon is painted once and the box is moved, `k` pixels to a unit, from a tie at `at`. */
+  picture?: { cord: string; tied?: boolean; dot?: boolean; check?: boolean; art?: string; patch?: string; body?: string; tilt?: number; cords?: SVGPathElement[]; knob?: SVGElement | null; mover?: { el: HTMLElement; k: number; at: [number, number] } }
   /** How full it starts, 0 to 1. */
   full?: number
 }
@@ -106,6 +108,11 @@ const PUFFS = [[0, 0.4, 1.9], [0.08, 2.6, 1.3], [0.14, 0.2, 1.4], [0.5, 0.5, 1.8
 /** Seconds from letting go to gone. */
 const FLY = 1.15
 const NS = 'http://www.w3.org/2000/svg'
+/** A blur, as an SVG filter: Safari ignores CSS ones on anything inside an SVG. The box is in the shape's own units, since a straight string has no width to take a share of. */
+export const soft = (id: string, by: number, box = '-60 -70 120 120') => {
+  const [x, y, w, h] = box.split(' ')
+  return `<filter id="${id}" filterUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${by}"/></filter>`
+}
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const r2 = (v: number) => Math.round(v * 100) / 100
 let ids = 0
@@ -114,8 +121,10 @@ const awake = new Set<Balloon>()
 let raf = 0
 let last = 0
 function loop(t: number) {
-  // A long gap (a hidden tab, a slow frame) plays as one ordinary frame.
-  const dt = Math.min(0.034, last ? (t - last) / 1000 : 1 / 60)
+  // A slow frame moves things on by as long as it took, so they keep time with
+  // the CSS beside them. A long gap (a hidden tab) plays as one ordinary frame.
+  const gap = last ? (t - last) / 1000 : 1 / 60
+  const dt = gap > 0.3 ? 1 / 60 : gap
   last = t
   for (const b of [...awake]) b.frame(dt)
   if (awake.size) raf = requestAnimationFrame(loop)
@@ -152,6 +161,10 @@ export class Balloon {
   private carried?: { since: number; from: [number, number]; to: [number, number]; at0: [number, number]; at1: [number, number] }
   /** A loose string is off the ground. Until then it's paid out from there as the balloon goes up. */
   private hung = true
+  /** With a mover: the pose it was last painted in, and what shows of how limp and how tilted it was. */
+  private base?: { x: number; y: number; line: { x: number; y: number }[] }
+  private look0 = ''
+  private away = false
   private down = false
   private working = false
   private from = 0
@@ -172,10 +185,10 @@ export class Balloon {
     svg.style.cssText = 'position:absolute;overflow:visible;pointer-events:none;display:block'
     // White edge, then the colour: it holds on any page. Every layer is flat.
     svg.innerHTML = `
-      <defs><clipPath id="${id}g"><circle data-q="greenClip" cx="0" cy="14" r="0"/></clipPath><linearGradient id="${id}s" data-q="fade" gradientUnits="userSpaceOnUse"><stop stop-opacity=".2"/><stop offset="1" stop-opacity=".05"/></linearGradient><radialGradient id="${id}d" gradientUnits="userSpaceOnUse" cx="-3.4" cy="-4.4" r="17.5"><stop offset=".4" stop-opacity="0" style="stop-color:${DEEP}"/><stop offset=".72" stop-opacity=".42" style="stop-color:${DEEP}"/><stop offset="1" stop-opacity=".95" style="stop-color:${DEEP}"/></radialGradient><radialGradient id="${id}g1" gradientUnits="userSpaceOnUse" ${o.picture ? `cx="-5" cy="-6.4" r="13"` : `cx="-6.6" cy="-7" r="4.8"`}><stop stop-opacity=".95" style="stop-color:${GLOW}"/><stop offset=".45" stop-opacity=".45" style="stop-color:${GLOW}"/><stop offset="1" stop-opacity="0" style="stop-color:${GLOW}"/></radialGradient><linearGradient id="${id}w" gradientUnits="userSpaceOnUse" x1="-7.6" y1="-7.4" x2="-3.4" y2="-3.2"><stop offset=".08" stop-color="#fff" stop-opacity=".98"/><stop offset=".45" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient><radialGradient id="${id}e" gradientUnits="userSpaceOnUse" cx="-2.2" cy="-2.6" r="13.8"><stop offset=".84" stop-opacity="0" style="stop-color:${GLOW}"/><stop offset=".97" stop-opacity=".85" style="stop-color:${GLOW}"/></radialGradient><linearGradient id="${id}k" gradientUnits="userSpaceOnUse" x1="0" y1="${NECK[0]}" x2="0" y2="${NECK[1]}"><stop stop-opacity="0" style="stop-color:${DARK}"/><stop offset="1" stop-opacity=".6" style="stop-color:${DARK}"/></linearGradient><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="12.4"><stop stop-opacity=".05" style="stop-color:${DARK}"/><stop offset=".8" stop-opacity=".8" style="stop-color:${DARK}"/><stop offset="1" stop-opacity=".6" style="stop-color:${DARK}"/></linearGradient><linearGradient id="${id}r" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="11.8"><stop stop-color="#fff" stop-opacity=".1"/><stop offset=".5" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-      <path data-q="wide" d="${BODY}" style="fill:${CAST};filter:blur(5px)"/>
-      <path data-q="cast" d="${BODY}" style="fill:${CAST};filter:blur(1.3px)"/>
-      <path data-q="cordCast" fill="none" stroke="url(#${id}s)" stroke-width="1.6" stroke-linecap="round" style="filter:blur(.5px)"/>
+      <defs>${soft(`${id}b_16`, 0.16)}${soft(`${id}b_22`, 0.22)}${soft(`${id}b_32`, 0.32)}${soft(`${id}b_4`, 0.4)}${soft(`${id}b_5`, 0.5)}${soft(`${id}b1_1`, 1.1)}${soft(`${id}b1_3`, 1.3)}${soft(`${id}b5`, 5)}<clipPath id="${id}g"><circle data-q="greenClip" cx="0" cy="14" r="0"/></clipPath><linearGradient id="${id}s" data-q="fade" gradientUnits="userSpaceOnUse"><stop stop-opacity=".2"/><stop offset="1" stop-opacity=".05"/></linearGradient><radialGradient id="${id}d" gradientUnits="userSpaceOnUse" cx="-3.4" cy="-4.4" r="17.5"><stop offset=".4" stop-opacity="0" style="stop-color:${DEEP}"/><stop offset=".72" stop-opacity=".42" style="stop-color:${DEEP}"/><stop offset="1" stop-opacity=".95" style="stop-color:${DEEP}"/></radialGradient><radialGradient id="${id}g1" gradientUnits="userSpaceOnUse" ${o.picture ? `cx="-5" cy="-6.4" r="13"` : `cx="-6.6" cy="-7" r="4.8"`}><stop stop-opacity=".95" style="stop-color:${GLOW}"/><stop offset=".45" stop-opacity=".45" style="stop-color:${GLOW}"/><stop offset="1" stop-opacity="0" style="stop-color:${GLOW}"/></radialGradient><linearGradient id="${id}w" gradientUnits="userSpaceOnUse" x1="-7.6" y1="-7.4" x2="-3.4" y2="-3.2"><stop offset=".08" stop-color="#fff" stop-opacity=".98"/><stop offset=".45" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient><radialGradient id="${id}e" gradientUnits="userSpaceOnUse" cx="-2.2" cy="-2.6" r="13.8"><stop offset=".84" stop-opacity="0" style="stop-color:${GLOW}"/><stop offset=".97" stop-opacity=".85" style="stop-color:${GLOW}"/></radialGradient><linearGradient id="${id}k" gradientUnits="userSpaceOnUse" x1="0" y1="${NECK[0]}" x2="0" y2="${NECK[1]}"><stop stop-opacity="0" style="stop-color:${DARK}"/><stop offset="1" stop-opacity=".6" style="stop-color:${DARK}"/></linearGradient><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="12.4"><stop stop-opacity=".05" style="stop-color:${DARK}"/><stop offset=".8" stop-opacity=".8" style="stop-color:${DARK}"/><stop offset="1" stop-opacity=".6" style="stop-color:${DARK}"/></linearGradient><linearGradient id="${id}r" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="11.8"><stop stop-color="#fff" stop-opacity=".1"/><stop offset=".5" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+      <path data-q="wide" d="${BODY}" filter="url(#${id}b5)" style="fill:${CAST}"/>
+      <path data-q="cast" d="${BODY}" filter="url(#${id}b1_3)" style="fill:${CAST}"/>
+      <path data-q="cordCast" fill="none" stroke="url(#${id}s)" stroke-width="1.6" stroke-linecap="round" filter="url(#${id}b_5)"/>
       <circle data-q="ring" r="2.4" fill="#fff"/>
       <path data-q="case" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path data-q="air" fill="#C4C4CB" stroke="#fff" stroke-width=".8" paint-order="stroke" style="opacity:0;transition:opacity .18s"/>
@@ -186,11 +199,11 @@ export class Balloon {
         <path data-q="green" d="${BODY}" clip-path="url(#${id}g)"/>
         <path d="${BODY}" fill="url(#${id}d)"/><path d="${BODY}" fill="url(#${id}g1)"/><path d="${BODY}" fill="url(#${id}e)"/>
         <path d="${KNOT}" fill="url(#${id}k)"/>
-        <g style="filter:blur(.16px)">
+        <g filter="url(#${id}b_16)">
           <g data-q="folds"><path d="${FOLDS}" fill="url(#${id}r)" transform="translate(.55 -.1)"/><path d="${FOLDS}" fill="url(#${id}f)"/></g>
           <path d="${PLEATS}" fill-opacity=".7" style="fill:${DARK}"/><path d="${LIP}" fill="#fff" fill-opacity=".5"/><path data-q="bounce" d="${BOUNCE}" fill="#fff" fill-opacity=".3"/>
         </g>
-        <g data-q="light" fill="#fff"><path d="${SOFTBOX}" fill-opacity=".34" style="filter:blur(1.1px)"/><path d="${SOFTBOX}" fill="url(#${id}w)" style="filter:blur(.22px)"/><path d="${HOT}" fill-opacity=".95" style="filter:blur(.32px)"/><path data-q="strip" d="${STRIP}" fill-opacity=".5" style="filter:blur(.4px)"/></g>
+        <g data-q="light" fill="#fff"><path d="${SOFTBOX}" fill-opacity=".34" filter="url(#${id}b1_1)"/><path d="${SOFTBOX}" fill="url(#${id}w)" filter="url(#${id}b_22)"/><path d="${HOT}" fill-opacity=".95" filter="url(#${id}b_32)"/><path data-q="strip" d="${STRIP}" fill-opacity=".5" filter="url(#${id}b_4)"/></g>
         <g data-q="mark"><text data-q="num" y="3.6" text-anchor="middle" style="font-size:11px;font-weight:500;font-variant-numeric:tabular-nums"></text><path data-q="check" d="${CHECK}" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1 2" stroke-dashoffset="1.2"/></g>
       </g>
       <path data-q="cord" fill="none" stroke="#18181B" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
@@ -209,10 +222,13 @@ export class Balloon {
     // `delay` is already slowed, and so is this clock.
     this.t = -(o.delay ?? 0) / 1000 / (o.slow ?? 1)
     const [x, y] = this.rest()
-    if (o.still || o.reduced) {
+    if (o.still || o.reduced || o.picture?.mover) {
       this.x = x
       this.y = y
       this.settleString()
+      this.rebase()
+    }
+    if (o.still || o.reduced) {
       if (!o.still) svg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: o.delay ?? 0, fill: 'backwards' })
       this.draw()
     } else this.land(o.delay)
@@ -225,7 +241,7 @@ export class Balloon {
     return [x, y + KNOT_Y - (side ? 0 : this.lift) + (this.down ? 4 : 0)]
   }
 
-  private frameless({ cord, dot, check, art, body, cords }: NonNullable<Options['picture']>) {
+  private frameless({ cord, dot, check, art, patch, body, cords }: NonNullable<Options['picture']>) {
     const { q } = this
     for (const e of [q.ring, q.case, ...q.body.querySelectorAll<SVGElement>('[data-edge]')]) e.style.display = 'none'
     q.cord.style.stroke = q.wrap.style.stroke = q.tie.style.fill = cord
@@ -237,6 +253,7 @@ export class Balloon {
       q.bounce.style.display = q.strip.style.display = 'none'
     }
     if (art) q.green.insertAdjacentHTML('afterend', art)
+    if (patch) q.mark.insertAdjacentHTML('beforeend', patch)
     if (!check) return
     q.check.setAttribute('stroke-dashoffset', '0')
     // Drawn once the balloon is up.
@@ -444,7 +461,7 @@ export class Balloon {
   private show(on: boolean) {
     if (this.shown === on) return
     this.shown = on
-    for (const e of [this.svg, ...(this.o.picture?.cords ?? []), this.o.picture?.knob]) if (e) e.style.opacity = on ? '' : '0'
+    for (const e of [this.o.picture?.mover?.el ?? this.svg, ...(this.o.picture?.cords ?? []), this.o.picture?.knob]) if (e) e.style.opacity = on ? '' : '0'
   }
   private arrive() {
     this.mode = 'tied'
@@ -455,6 +472,8 @@ export class Balloon {
     this.quiet = 0
     if (this.o.reduced) return void ([this.x, this.y] = this.rest(), this.settleString(), this.draw())
     awake.add(this)
+    const m = this.o.picture?.mover
+    if (m) m.el.style.willChange = 'transform'
     if (!raf) raf = requestAnimationFrame(loop)
   }
 
@@ -468,7 +487,15 @@ export class Balloon {
     const speed = Math.abs(this.vx) + Math.abs(this.vy) + Math.abs(this.va) * 6 + Math.abs(this.vsq) * 12
     const loose = this.pts.reduce((m, p) => Math.max(m, Math.abs(p.x - p.px) + Math.abs(p.y - p.py)), 0)
     this.quiet = this.mode === 'tied' && !this.working && !this.adrift && !this.carried && this.full === this.fullTo && this.fixedAt < 0 && speed < 0.6 && loose < 0.004 ? this.quiet + 1 : 0
-    if (this.quiet > 8) awake.delete(this)
+    if (this.quiet > 8) {
+      awake.delete(this)
+      const m = this.o.picture?.mover
+      if (!m) return
+      m.el.style.willChange = ''
+      // Tied somewhere new: painted there, so its string's shadow is right.
+      if (Math.hypot(this.x - this.base!.x, this.y - this.base!.y) > 6) this.rebase()
+      this.draw()
+    }
   }
 
   private tick(h: number) {
@@ -593,6 +620,12 @@ export class Balloon {
       q.x = nx
       q.y = ny
     }
+    // Thread doesn't fold: each point leans towards the middle of its neighbours.
+    if (thread)
+      for (let i = 1; i < N - 1; i++) {
+        p[i].x += ((p[i - 1].x + p[i + 1].x) / 2 - p[i].x) * 0.16
+        p[i].y += ((p[i - 1].y + p[i + 1].y) / 2 - p[i].y) * 0.16
+      }
     for (let k = 0; k < 10; k++) {
       if (tied) (p[0].x = this.ax), (p[0].y = this.ay)
       if (held) (p[N - 1].x = this.x), (p[N - 1].y = this.y)
@@ -668,13 +701,29 @@ export class Balloon {
     return d
   }
 
+  /** The string as it's drawn: every point eased towards its neighbours, so a tight bend stays round however big it is. Tied to nothing, it keeps a little of its curl. */
+  private line() {
+    let p: { x: number; y: number }[] = this.pts
+    for (let k = this.o.picture ? 2 : 1; k; k--) p = p.map((c, i) => (i % (N - 1) ? { x: (p[i - 1].x + 2 * c.x + p[i + 1].x) / 4, y: (p[i - 1].y + 2 * c.y + p[i + 1].y) / 4 } : c))
+    return this.loose ? p.map((c, i) => ({ x: c.x + Math.sin((1 - i / (N - 1)) * 7.5) * 1.1, y: c.y })) : p
+  }
+  private one = false
+  private whole(on: boolean) {
+    const cords = this.o.picture!.cords!
+    if (this.one === on || cords.length < 2) return
+    this.one = on
+    cords.forEach((c, i) => {
+      if (i) c.style.visibility = on ? 'hidden' : ''
+      else c.style.strokeDasharray = on ? 'none' : ''
+    })
+  }
+  private rebase() {
+    this.base = { x: this.x, y: this.y, line: this.line() }
+    this.look0 = ''
+  }
   private draw() {
     const p = this.pts
-    // A string tied to nothing keeps a little of its curl.
-    // Tied, each point is eased towards its neighbours, so a tight bend stays round however big it's drawn.
-    const line = this.loose
-      ? p.map((c, i) => ({ x: c.x + Math.sin((1 - i / (N - 1)) * 7.5) * 1.1, y: c.y }))
-      : p.map((c, i) => (i % (N - 1) ? { x: (p[i - 1].x + 2 * c.x + p[i + 1].x) / 4, y: (p[i - 1].y + 2 * c.y + p[i + 1].y) / 4 } : c))
+    const line = this.line()
     const { q } = this
     // It runs on over the front of the knot, and in under where it's tied.
     const up = OFF * Math.max(0, this.size)
@@ -683,7 +732,38 @@ export class Balloon {
     const d = this.curve(up ? [...line, { x: p[N - 1].x - Math.sin(tilt) * up, y: p[N - 1].y + Math.cos(tilt) * up }] : line)
     if (this.working && !this.o.reduced) q.air.setAttribute('d', this.air())
     if (!this.o.picture) q.case.setAttribute('d', d)
-    for (const c of this.o.picture?.cords ?? [q.cord]) c.setAttribute('d', d)
+    // In lengths, only the first is drawn while it moves, whole: one path a frame and not three.
+    const cords = this.o.picture?.cords
+    if (!cords) q.cord.setAttribute('d', d)
+    else if (awake.has(this)) {
+      this.whole(true)
+      cords[0].setAttribute('d', d)
+    } else {
+      for (const c of cords) c.setAttribute('d', d)
+      this.whole(false)
+    }
+    const s = Math.max(0, this.size)
+    const m = this.o.picture?.mover
+    if (!m) return this.paint(line, this.x, this.y, s, this.a, this.sq, clamp((1 - s) / 0.6, 0, 1))
+    // Painted once, at full size, and again only when its folds or its light would look different.
+    const b = this.base!
+    const slack = Math.round(clamp((1 - s) / 0.6, 0, 1) * 5) / 5
+    const tip = Math.round(this.a / 4) * 4
+    // Coming up, or on its way to a new tie, the string isn't where its shadow was painted.
+    this.away = this.mode === 'landing' || !!this.carried || Math.hypot(this.x - b.x, this.y - b.y) > 6
+    const look = `${slack} ${tip} ${this.away}`
+    if (look !== this.look0) {
+      this.look0 = look
+      this.paint(b.line, b.x, b.y, 1, 0, 0, slack, tip)
+      m.el.style.transformOrigin = `${r2(m.at[0] + b.x * m.k)}px ${r2(m.at[1] + b.y * m.k)}px`
+    }
+    m.el.style.transform = `translate(${r2((this.x - b.x) * m.k)}px, ${r2((this.y - b.y) * m.k)}px) rotate(${r2(this.a)}deg) scale(${(s * (1 - this.sq * 0.8)).toFixed(4)}, ${(s * (1 + this.sq)).toFixed(4)})`
+  }
+
+  /** The balloon and its shadows, in this pose. */
+  private paint(line: { x: number; y: number }[], x: number, y: number, s: number, a: number, sq: number, slack: number, tip = a) {
+    const { q } = this
+    const lean = a + (this.o.picture?.tilt ?? 0)
     // How far off the page it is: the shadow slides down, softens and thins as it climbs.
     const high = this.mode === 'flying' ? clamp((this.t - this.since) / 0.9, 0, 1) : 0
     if (high) {
@@ -693,18 +773,17 @@ export class Balloon {
       this.svg.style.opacity = String(r2(1 - e))
       this.svg.style.filter = e ? `blur(${r2(2.4 * e)}px)` : ''
     }
-    const near = this.mode === 'landing' ? clamp(Math.hypot(this.x, this.y) / 14, 0, 1) : 1
-    const s = Math.max(0, this.size)
-    const sx = s * (1 - this.sq * 0.8)
-    const sy = s * (1 + this.sq)
+    const near = this.mode === 'landing' && !this.o.picture?.mover ? clamp(Math.hypot(x, y) / 14, 0, 1) : 1
+    const sx = s * (1 - sq * 0.8)
+    const sy = s * (1 + sq)
     const turn = `rotate(${r2(lean)}) scale(${r2(sx * 100) / 100} ${r2(sy * 100) / 100}) translate(0 ${-KNOT_Y})`
-    for (const e of [q.body, q.knot]) e.setAttribute('transform', `translate(${r2(this.x)} ${r2(this.y)}) ${turn}`)
+    for (const e of [q.body, q.knot]) e.setAttribute('transform', `translate(${r2(x)} ${r2(y)}) ${turn}`)
     // Two shadows, lit from the upper left like the highlight: a tight one that keeps the edge crisp, and a wide one that says how high it floats.
     const dx = 4 * near + 9 * high
     const dy = 8.5 * near + 26 * high
-    q.cast.setAttribute('transform', `translate(${r2(this.x + 1.1 * near + 9 * high)} ${r2(this.y + 2.2 * near + 26 * high)}) ${turn}`)
+    q.cast.setAttribute('transform', `translate(${r2(x + 1.1 * near + 9 * high)} ${r2(y + 2.2 * near + 26 * high)}) ${turn}`)
     q.cast.style.opacity = String(s === 0 ? 0 : r2(0.3 * (1 - high)))
-    q.wide.setAttribute('transform', `translate(${r2(this.x + dx)} ${r2(this.y + dy)}) ${turn}`)
+    q.wide.setAttribute('transform', `translate(${r2(x + dx)} ${r2(y + dy)}) ${turn}`)
     q.wide.style.opacity = String(s === 0 ? 0 : r2(0.42 * (1 - 0.8 * high)))
     // The string's shadow starts at the tie and parts from the string as it climbs, fading into the shadow of the knot.
     const free = clamp(high * 5, 0, 1)
@@ -712,18 +791,17 @@ export class Balloon {
       const k = Math.max(free, i / (N - 1))
       return { x: c.x + dx * k, y: c.y + dy * k }
     }
-    const end = lift(p[N - 1], N - 1)
-    for (const [k, v] of [['x1', p[0].x], ['y1', p[0].y], ['x2', end.x], ['y2', end.y]] as const) q.fade.setAttribute(k, String(r2(v)))
+    const end = lift(line[N - 1], N - 1)
+    for (const [k, v] of [['x1', line[0].x], ['y1', line[0].y], ['x2', end.x], ['y2', end.y]] as const) q.fade.setAttribute(k, String(r2(v)))
     q.cordCast.setAttribute('d', this.curve(line.map(lift)))
-    q.cordCast.style.opacity = String(1 - high)
+    q.cordCast.style.opacity = this.away ? '0' : String(1 - high)
     // Limp, the folds run deep and far up; each breath of air pulls them smooth.
-    const slack = clamp((1 - s) / 0.6, 0, 1)
     const reach = r2(1 + 0.45 * slack)
     q.folds.setAttribute('transform', `translate(0 12.5) scale(${this.o.picture?.body ? 0.62 : 1} ${reach}) translate(0 -12.5)`)
-    q.folds.style.opacity = String(r2(clamp(0.78 + 0.22 * slack - 3 * Math.max(0, s - 1) - 2 * this.sq, 0.35, 1)))
+    q.folds.style.opacity = String(r2(clamp(0.78 + 0.22 * slack - 3 * Math.max(0, s - 1) - 2 * sq, 0.35, 1)))
     // The light stays where it is while the balloon turns under it, so its reflection slides over the rubber. The numeral stays level.
-    q.light.setAttribute('transform', `rotate(${r2(-this.a * 1.7)})`)
-    q.mark.setAttribute('transform', `rotate(${r2(-this.a)})`)
+    q.light.setAttribute('transform', `rotate(${r2(-tip * 1.7)})`)
+    q.mark.setAttribute('transform', `rotate(${r2(-tip)})`)
     if (this.mode === 'popped') {
       const f = this.t - this.since
       q.bits.style.opacity = String(clamp((0.62 - f) / 0.26, 0, 1))
