@@ -1,5 +1,5 @@
 'use client'
-import { Fragment, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Finding, Skill, SkillColor, SkillMode } from './model'
 import type { Ask } from './store'
 import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings, looked } from './store'
@@ -42,20 +42,47 @@ function Foot({ children }: { children: ReactNode }) {
 }
 
 /**
- * An empty or start screen: picture, what's true, what to do. It sits in the
- * middle of the space under the header (auto margins: on a short panel it
- * simply starts at the top), with the same space above and below.
+ * An empty or start screen: picture, what's true, what to do. Every one is the
+ * same size, whatever it says: the title and the line under it take one row
+ * each, and the button one height, so going from one to another moves nothing.
+ * Copy: a title of about 20 characters that states a fact, a line of about 40
+ * that says what to do about it. Anything longer is cut short, in full on hover.
  */
-function Empty({ scene, progress, title, sub, fadeIn, children }: { scene: SceneId; progress?: number; fadeIn?: string; title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+function Empty({ scene, progress, waiting, title, sub, full, fadeIn, children }: { scene: SceneId; progress?: number; waiting?: boolean; fadeIn?: string; title: ReactNode; sub: string; full?: string; children?: ReactNode }) {
   return (
-    <div data-empty style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', textWrap: 'balance', padding: `${SP.block}px ${SP.block}px ${SP.section}px`, marginBlock: 'auto', animation: fadeIn }}>
-      <Illustration scene={scene} progress={progress} />
-      <span style={{ marginTop: SP.part }}>{title}</span>
-      {sub && <span style={{ ...T.meta, color: C.text3, marginTop: SP.line, maxWidth: 280 }}>{sub}</span>}
-      {children && <div style={{ display: 'flex', justifyContent: 'center', gap: SP.item, marginTop: SP.block, alignSelf: 'stretch' }}>{children}</div>}
+    <div data-empty style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: `${SP.block}px ${SP.block}px ${SP.section}px`, marginBlock: 'auto', animation: fadeIn }}>
+      <Illustration scene={scene} progress={progress} waiting={waiting} />
+      <EmptyWords title={title} sub={sub} full={full} />
+      <div style={{ display: 'flex', justifyContent: 'center', gap: SP.item, height: 28, marginTop: SP.block, alignSelf: 'stretch' }}>{children}</div>
     </div>
   )
 }
+const ONE_LINE: CSSProperties = { display: 'block', height: 18, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+function EmptyWords({ title, sub, full }: { title: ReactNode; sub: string; full?: string }) {
+  return (
+    <div style={{ width: '100%', marginTop: SP.part, textAlign: 'center' }}>
+      {typeof title === 'string' ? <Swap id={title}>{title}</Swap> : <span style={ONE_LINE}>{title}</span>}
+      <div title={full ?? sub} style={{ ...T.meta, color: C.text3, marginTop: SP.line }}>
+        <Swap id={sub}>{sub}</Swap>
+      </div>
+    </div>
+  )
+}
+/** The one button of an empty screen: as wide as its label. It's centred, so its width moves nothing else. An icon weighs less than a letter, so its side is tighter: `ink` is the empty space the icon's own box adds there. */
+function EmptyBtn({ onClick, icon, ink = 0, disabled, children }: { onClick: () => void; icon?: ReactNode; ink?: number; disabled?: boolean; children: ReactNode }) {
+  return (
+    <Btn onClick={onClick} disabled={disabled} style={{ maxWidth: '100%', padding: icon ? `0 14px 0 ${12 - ink}px` : '0 14px' }}>
+      {icon && <span style={{ display: 'flex', flexShrink: 0, marginRight: -ink }}>{icon}</span>}
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</span>
+    </Btn>
+  )
+}
+/** What was searched for: a long one is cut inside its quotes. */
+const NoMatch = ({ q }: { q: string }) => (
+  <span title={q} style={{ display: 'flex', justifyContent: 'center' }}>
+    No match for “<span style={{ maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis' }}>{q}</span>”
+  </span>
+)
 
 // ── Run button (split) ───────────────────────────────────────────────────────
 
@@ -334,62 +361,87 @@ export function FindingsSection() {
 }
 
 function FindingsClear({ swapped }: { swapped?: boolean }) {
-  const { s, d, askRun } = useOv()
+  const { s, d, askRun, stopRun, retryFailed, connect } = useOv()
   const last = rerunTarget(s)
   const [fadeIn] = useState(swapped ? FADE_IN : undefined)
-  // "All clear" only once something has looked. Before that, the way to a first run.
-  const ran = looked(s)
-  const { run } = s
-  // It failed or was stopped before finding anything: that's not all clear.
-  const cut = !run && !!s.runResult && !s.runResult.added && (!!s.runResult.stopped || s.runResult.failed.length > 0)
-  const [title, sub] = run
-    ? ['Looking at this page', run.label]
-    : !s.agent
-      ? ['Connect an agent first', 'Skills run through it.']
-      : cut
-        ? ['The run didn’t finish', 'Run it again to check this page.']
-        : ran
-          ? ['All clear', 'Nothing open on this page.']
-          : ['Findings show up here', s.skills.length ? 'Run a skill and it pins what it finds.' : 'Add a skill to one of your skill folders, then run it here.']
-  const go = () => d({ type: 'section', section: 'skills' })
+  const { run, runResult } = s
+  const skills = () => d({ type: 'section', section: 'skills' })
   const setup = () => d({ type: 'open', section: 'settings', sub: { kind: 'setup' } })
+  const rerun = last ? (
+    <EmptyBtn onClick={() => askRun(last.id)} icon={I.play(10)} ink={2}>
+      Run {last.name}
+    </EmptyBtn>
+  ) : (
+    <EmptyBtn onClick={skills}>Choose a skill</EmptyBtn>
+  )
+  const retryConnect = (label: string) => (
+    <EmptyBtn onClick={connect} disabled={s.agentConnecting}>
+      <Hold all={[label, 'Connecting…']}>{s.agentConnecting ? 'Connecting…' : label}</Hold>
+    </EmptyBtn>
+  )
+  const queued = !!run && run.statuses.length > 0 && run.statuses.every((x) => x === 'queued') && !!s.link?.agent
+  const page = (scene: SceneId, title: string, sub: string, button: ReactNode, full?: string) => ({ scene, title, sub, button, full })
+  // This screen says what went wrong itself, so no alert under it repeats that
+  // and makes the panel taller.
+  const now = () => {
+    if (run) {
+      const stop = (
+        <EmptyBtn onClick={stopRun} icon={I.stop(7)} ink={1.25}>
+          Stop
+        </EmptyBtn>
+      )
+      // A real agent starts when it's asked to, not when Run is pressed.
+      if (queued) return page('running', 'Waiting for your agent', 'Ask it to check Overlay to start the run.', stop)
+      return page('running', 'Checking this page', `Running ${run.label} on this page.`, stop)
+    }
+    if (s.agentError) {
+      const long = s.agentError.length > 44
+      return page('noagent', 'Agent didn’t connect', long ? 'Set up Overlay in your agent to connect.' : `${s.agentError.replace(/\.$/, '')}.`, long ? <EmptyBtn onClick={setup}>Set up your agent</EmptyBtn> : retryConnect('Try again'), s.agentError)
+    }
+    if (!s.agent) {
+      if (s.pending) return page('noagent', 'No agent connected', `Connect one to run ${s.pending.label}.`, retryConnect('Connect'))
+      if (runResult?.stopped === 'agent') return page('noagent', 'Agent disconnected', 'Reconnect it to finish checking the page.', retryConnect('Reconnect'))
+      return page('noagent', 'No agent connected', 'Connect your coding agent to run skills.', <EmptyBtn onClick={setup}>Set up your agent</EmptyBtn>)
+    }
+    if (runResult && !runResult.added && runResult.failed.length)
+      return page('first', 'The last run failed', runResult.reason ? `${runResult.reason.replace(/\.$/, '')}.` : 'Your agent didn’t say why. Try it again.', <EmptyBtn onClick={retryFailed}>Try again</EmptyBtn>)
+    if (runResult && !runResult.added && runResult.stopped) return page('first', 'The run was stopped', 'Run it again to check the whole page.', rerun)
+    // "No open issues" only once something has looked.
+    if (looked(s)) return page('clear', 'No open issues here', 'Run a skill again after your next change.', rerun)
+    if (!s.skills.length) return page('first', 'No skills installed', 'Add one to start checking this page.', <EmptyBtn onClick={skills}>Add skills</EmptyBtn>)
+    return page('first', 'No skill has run yet', 'Run one to pin issues on this page.', rerun)
+  }
+  const { scene, title, sub, button, full } = now()
   return (
-    <Body notice={<Alerts />}>
-      {/* The run is offered below, so the header doesn't repeat it. */}
-      {/* Undo takes the header's free side, so it coming and going moves nothing. */}
-      <Header textRight={!!s.undo && !run} right={run ? <RunButton /> : s.undo ? <UndoNote /> : undefined}>Findings</Header>
-      <Empty
-        fadeIn={fadeIn}
-        scene={run ? 'running' : !s.agent ? 'noagent' : ran && !cut ? 'clear' : 'first'}
-        progress={run ? blown(run) : 0}
-        title={<Swap id={title}>{title}</Swap>}
-        sub={<Swap id={sub}>{sub}</Swap>}
-      >
-        {run ? (
-          // Stop is in the header. This keeps the button's place, so nothing moves when the run ends.
-          <span aria-hidden style={{ height: 28 }} />
-        ) : !s.agent ? (
-          <Btn onClick={setup}>Set up your agent</Btn>
-        ) : last ? (
-          <Btn onClick={() => askRun(last.id)}>
-            {I.play(10)} Run {last.name}
-          </Btn>
-        ) : (
-          <Btn onClick={go}>{s.skills.length ? 'Choose a skill' : 'Set up skills'}</Btn>
-        )}
+    <Body>
+      {/* Undo takes the header's free side, so it coming and going moves nothing. Run and Stop are the button below. */}
+      <Header textRight={!!s.undo && !run} right={s.undo && !run ? <UndoNote /> : undefined}>Findings</Header>
+      <Empty fadeIn={fadeIn} scene={scene} progress={run ? blown(run) : 0} waiting={queued} title={title} sub={sub} full={full}>
+        {button}
       </Empty>
     </Body>
   )
 }
 
-/** Words that change where they stand: the new ones sharpen in. */
+/**
+ * Words that change where they stand. The old and the new share one place and
+ * cross over in it, so there's never a gap and nothing around them moves.
+ */
 function Swap({ id, children }: { id: string; children: ReactNode }) {
-  const first = useRef(id)
-  const changed = first.current !== id || first.current === ''
-  if (changed) first.current = ''
+  const [now, setNow] = useState<{ id: string; was?: { id: string; words: ReactNode }; words: ReactNode }>({ id, words: children })
+  if (now.id !== id) setNow({ id, words: children, was: input.key ? undefined : { id: now.id, words: now.words } })
+  const { was } = now
+  const place = { ...ONE_LINE, gridArea: '1 / 1', maxWidth: undefined, minWidth: 0 }
   return (
-    <span key={id} style={{ display: 'inline-block', animation: changed && !input.key ? `ov-blur-in ${200 * SLOW}ms ${EASE_OUT}` : undefined }}>
-      {children}
+    <span style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', height: 18 }}>
+      {was && (
+        <span key={`${was.id}-was`} aria-hidden style={{ ...place, animation: `ov-section-out 120ms ${EASE_OUT} forwards` }} onAnimationEnd={() => setNow((n) => (n.was === was ? { ...n, was: undefined } : n))}>
+          {was.words}
+        </span>
+      )}
+      <span key={id} style={{ ...place, animation: was ? `ov-section-in 180ms ${EASE_OUT} 40ms backwards` : undefined }}>
+        {children}
+      </span>
     </span>
   )
 }
@@ -1083,8 +1135,8 @@ function RegistryGroup({ q, onClear }: { q: string; onClear: () => void }) {
   const shown = more ? list : list.slice(0, 8)
   if (!r.loading && !r.error && r.results && !list.length)
     return (
-      <Empty scene="registry" title={<>Nothing on skills.sh for “{nq}”</>} sub="Check the spelling, or try a shorter word.">
-        <Btn onClick={onClear}>Clear search</Btn>
+      <Empty scene="registry" title={<NoMatch q={nq} />} sub="Check the spelling or try a shorter word.">
+        <EmptyBtn onClick={onClear}>Clear search</EmptyBtn>
       </Empty>
     )
   return (
@@ -1339,15 +1391,15 @@ export function SkillsSection() {
             </>
           ) : (
             // Only installed skills here; skills.sh has its own tab, and takes the search along.
-            <Empty scene="nomatch" title={<>No installed skills match “{nq}”</>} sub="Try another word, or look on skills.sh.">
-              <Btn
+            <Empty scene="nomatch" title={<NoMatch q={nq} />} sub="It isn’t installed. Look on skills.sh.">
+              <EmptyBtn
                 onClick={() => {
                   keepValue('registry:q', q)
                   d({ type: 'section', section: 'registry' })
                 }}
               >
                 Search skills.sh
-              </Btn>
+              </EmptyBtn>
             </Empty>
           )}
         </div>
@@ -1364,7 +1416,7 @@ export function SkillsSection() {
           )}
           {!scanning && s.skills.length === 0 && (
             <>
-              <Empty scene="noskills" title="No skills found" sub={<>Looked in {folders.join(', ')}.</>}>
+              <Empty scene="noskills" title="No skills installed" sub={`Nothing in your ${folders.length} skill folder${folders.length === 1 ? '' : 's'} yet.`} full={`Looked in ${folders.join(', ')}.`}>
                 {adding ? (
                   <form
                     onSubmit={(e) => {
@@ -1394,7 +1446,9 @@ export function SkillsSection() {
                     </Btn>
                   </form>
                 ) : (
-                  <Btn onClick={() => setAdding(true)}>{I.folder(14)} Add folder</Btn>
+                  <EmptyBtn onClick={() => setAdding(true)} icon={I.folder(14)}>
+                    Add folder
+                  </EmptyBtn>
                 )}
               </Empty>
             </>
@@ -1589,8 +1643,8 @@ export function SetupSection() {
   const command = `node "${root}/server/overlay-server.mjs" setup`
   const prompt = `Add Overlay to this project: run ${command} in the project folder. Then tell me to start a new session here, so Overlay connects.`
   const agent = s.link?.agent
-  const where = agent ? `Connected to ${agentName(agent)}` : s.link ? 'Waiting for your agent' : 'Not connected yet'
-  const next = agent ? 'You can run skills now.' : s.link ? 'Overlay is running. Start a new session there.' : 'Paste the prompt, then start a new session there.'
+  const where = agent ? `Connected to ${agentName(agent)}` : s.link ? 'Waiting for your agent' : 'No agent connected'
+  const next = agent ? 'You can now run skills on this page.' : s.link ? 'Start a new session in your project.' : 'Paste the prompt below into your agent.'
   return (
     <Body>
       <Header>
@@ -1599,12 +1653,7 @@ export function SetupSection() {
       {/* Where it stands, first: the string ties on when your agent connects. */}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: `${SP.item}px ${SP.item}px ${SP.section}px` }}>
         <Illustration scene="connect" tied={!!agent} />
-        <span style={{ marginTop: SP.part }}>
-          <Swap id={where}>{where}</Swap>
-        </span>
-        <span style={{ ...T.meta, color: C.text3, marginTop: SP.line }}>
-          <Swap id={next}>{next}</Swap>
-        </span>
+        <EmptyWords title={where} sub={next} />
       </div>
       <GroupLabel>Paste this into your agent, in your project</GroupLabel>
       <Snippet text={prompt} label="Copy prompt" />
