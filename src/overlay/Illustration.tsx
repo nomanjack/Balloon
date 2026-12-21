@@ -112,7 +112,7 @@ function Run({ running, waiting, stopped, progress }: SceneProps) {
   useLayoutEffect(() => {
     const grey = running || stopped
     const b = new Balloon({ hue: grey ? PEARL : 'var(--ov-green)', ink: INK, label: '', at: [1.1, -28], green: 'var(--ov-green)', greenInk: INK, delay: running ? 0 : 60 * SLOW, full: running ? LIMP : stopped ? HALF : 1, still: still() || running, reduced: reduced(), slow: SLOW, picture: { cord: CORD, check: !grey, cords: cords.current, mover: { el: box.current!, k: s * PX, at: [97 * PX, 120 * PX] } } })
-    host.current!.appendChild(b.svg)
+    host.current!.appendChild(b.el)
     bal.current = b
     return () => b.destroy()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -249,7 +249,7 @@ function Agent({ tied }: SceneProps) {
   const held = u(WEIGHT_X + 8, 9)
   useLayoutEffect(() => {
     const b = new Balloon({ hue: 'var(--ov-indigo)', ink: INK, label: '', at: u(68, 39), green: 'var(--ov-green)', greenInk: INK, delay: 60 * SLOW, still: still() || tied, reduced: reduced(), slow: SLOW, picture: { cord: CORD, cords: cords.current, mover: { el: box.current!, k: s * PX, at: [69 * PX, 110 * PX] } } })
-    host.current!.appendChild(b.svg)
+    host.current!.appendChild(b.el)
     bal.current = b
     if (tied) b.tieTo(ring, held, true)
     // The weight lands beside it, and it jumps.
@@ -426,7 +426,7 @@ function Flying({ tie, at, s, hue, ink = INK, label = '', wait, tied, float, nod
   const knot: [number, number] = [at[0], at[1] + 15.3 * s]
   useLayoutEffect(() => {
     const b = new Balloon({ hue, ink, label, at: [(at[0] - tie[0]) / s, (at[1] - tie[1]) / s], green: hue, greenInk: INK, delay: wait * SLOW, still: still(), reduced: reduced(), slow: SLOW, picture: { cord: CORD, tied, art, patch, body, tilt, cords: cords.current, knob: knob.current, mover: { el: box.current!, k: s * PX, at: [tie[0] * PX, tie[1] * PX] } } })
-    host.current!.appendChild(b.svg)
+    host.current!.appendChild(b.el)
     bal.current = b
     return () => b.destroy()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

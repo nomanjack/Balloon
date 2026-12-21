@@ -87,6 +87,10 @@ export interface Options extends Look {
   green: string
   greenInk: string
   delay?: number
+  /** The round pin's shadow: a balloon on a page can turn into one. */
+  ring?: string
+  /** It takes over from a round pin, this far from the tie: it starts as that pin, and becomes the balloon. */
+  pin?: [number, number]
   /** Already there: no landing. */
   still?: boolean
   reduced?: boolean
@@ -131,8 +135,26 @@ function loop(t: number) {
   else raf = last = 0
 }
 
+/** How many balloons can be on the page and still have layers of their own as they move. Past that, making and dropping them costs more than it saves. */
+const LAYERED = 12
+let onPage = 0
+
 export class Balloon {
-  readonly svg: SVGSVGElement
+  /** What to put on the page. */
+  readonly el: HTMLElement | SVGSVGElement
+  private svg: SVGSVGElement
+  /** The boxes that move with the balloon, and the one that keeps the numeral level in them. */
+  private layered = false
+  /** The round pin it turns from, and back into: 0 is that pin, 1 the balloon. Where it's headed, and since when. */
+  private disc?: HTMLElement
+  private g = 1
+  private goal = 1
+  private turnAt = 0
+  private touched = false
+  private low = false
+  private greened = false
+  private part = 1
+  private mv?: { els: HTMLElement[]; face?: HTMLElement; k: number; at: [number, number] }
   private q: Record<'cast' | 'wide' | 'fade' | 'cordCast' | 'ring' | 'case' | 'cord' | 'tie' | 'body' | 'light' | 'folds' | 'bounce' | 'strip' | 'wrap' | 'knot' | 'mark' | 'num' | 'fill' | 'green' | 'greenClip' | 'check' | 'air' | 'bits', SVGElement>
   private o: Options
   private pts: P[] = []
@@ -212,26 +234,62 @@ export class Balloon {
       <g data-q="bits"/>`
     this.q = {} as typeof this.q
     svg.querySelectorAll<SVGElement>('[data-q]').forEach((e) => (this.q[e.dataset.q as keyof typeof this.q] = e))
+    const m = o.picture?.mover
+    if (m) this.mv = { els: [m.el], k: m.k, at: m.at }
+    this.el = o.picture ? svg : this.layers()
+    if (!o.picture) onPage++
     this.look(o)
     if (o.picture) this.frameless(o.picture)
     // On someone's page, whatever the panel's theme: it has to hold on light and dark.
-    else svg.style.setProperty('--ov-cast', '.64')
+    else this.el.style.setProperty('--ov-cast', '.64')
     this.q.green.style.fill = o.picture ? bright(o.green) : o.green
     this.q.check.style.stroke = o.greenInk
     this.full = this.fullTo = this.size = o.full ?? 1
     // `delay` is already slowed, and so is this clock.
     this.t = -(o.delay ?? 0) / 1000 / (o.slow ?? 1)
     const [x, y] = this.rest()
-    if (o.still || o.reduced || o.picture?.mover) {
+    if (o.still || o.reduced || this.mv) {
       this.x = x
       this.y = y
-      this.settleString()
+      // A pin's string is drawn as it goes, so where it would settle isn't needed yet.
+      this.settleString(!o.still && !o.reduced && !o.picture)
       this.rebase()
     }
     if (o.still || o.reduced) {
-      if (!o.still) svg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: o.delay ?? 0, fill: 'backwards' })
+      if (!o.still) this.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: o.delay ?? 0, fill: 'backwards' })
       this.draw()
-    } else this.land(o.delay)
+    } else if (o.pin) this.sprout(o.delay)
+    else this.land(o.delay)
+  }
+
+  /**
+   * On a page: shadows, string, balloon, string again, each its own drawing.
+   * The costly ones, with every blur, are painted once and moved. Only the
+   * string is drawn as it sways, and the numeral has a box that keeps it level.
+   */
+  private layers() {
+    const { q, svg } = this
+    const box = (...inside: Element[]) => {
+      const e = document.createElement('div')
+      e.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none'
+      e.append(...inside)
+      return e
+    }
+    const sheet = (...parts: Element[]) => {
+      const e = svg.cloneNode(false) as SVGSVGElement
+      e.append(...parts)
+      return e
+    }
+    const shade = box(sheet(q.wide, q.cast))
+    const back = sheet(q.cordCast, q.ring, q.case, q.air)
+    const front = sheet(q.cord, q.tie, q.bits)
+    const face = box(sheet(q.mark))
+    // The round pin lies between the rubber and the numeral, so the number never changes hands.
+    const disc = (this.disc = box())
+    disc.style.cssText += ';width:22px;height:22px;border-radius:50%;visibility:hidden'
+    const body = box(svg, disc, face)
+    this.mv = { els: [shade, body], face, k: 1, at: [0, 0] }
+    return box(shade, back, body, front)
   }
 
   /** The knot's rest: under the body, higher while its card is open or it's pointed at. */
@@ -263,14 +321,15 @@ export class Balloon {
   look(l: Look) {
     this.o = { ...this.o, ...l }
     this.q.fill.style.fill = this.o.picture ? bright(l.hue) : l.hue
-    this.light(l.hue)
+    if (!this.greened) this.light(l.hue)
     this.q.num.style.fill = l.ink
     this.q.num.textContent = l.label
   }
 
   private light(hue: string) {
-    this.svg.style.setProperty('--ov-lit', hue)
-    this.svg.style.setProperty('--ov-turn', String(turnOf(hue)))
+    if (this.disc) this.disc.style.background = hue
+    this.el.style.setProperty('--ov-lit', hue)
+    this.el.style.setProperty('--ov-turn', String(turnOf(hue)))
   }
 
   /** Blown up, or let down, to this much of its size. */
@@ -301,7 +360,7 @@ export class Balloon {
   /** Lets go of its tie, as it is. */
   free(done?: () => void) {
     this.done = done
-    if (this.o.reduced) return void (this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).onfinish = () => done?.())
+    if (this.o.reduced) return void (this.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).onfinish = () => done?.())
     if (this.mode === 'landing') this.arrive()
     this.vy -= 60
     this.letGo()
@@ -327,6 +386,42 @@ export class Balloon {
     this.settleString(true)
     this.draw()
     this.wake()
+  }
+
+  /** From a round pin: it sits a beat, fills, and is let up off the corner on its string. */
+  private sprout(delay = 0) {
+    this.t = -delay / 1000 / (this.o.slow ?? 1)
+    this.g = 0
+    this.x = this.ax + this.o.pin![0]
+    this.y = this.ay + KNOT_Y + this.o.pin![1]
+    this.vx = this.vy = 0
+    this.settleString(true)
+    this.turn(1)
+    this.draw()
+  }
+  /** Which way it's turning. Changed halfway, it goes on from where it is. */
+  private turn(goal: number) {
+    this.goal = goal
+    this.low = true
+    this.turnAt = Math.max(0, this.t)
+    this.touched = false
+    if (goal && this.g < 0.3) this.vsq -= 3
+    this.wake()
+  }
+  /** Back into a round pin: the string is reeled in and it goes flat on the corner. */
+  flatten(done?: () => void) {
+    this.done = done
+    this.lift = 0
+    this.down = false
+    this.work(false)
+    if (this.mode === 'landing') this.arrive()
+    if (this.o.reduced || this.mode !== 'tied') return this.fade(done)
+    this.turn(0)
+  }
+  /** Called back up before it got there. */
+  rise() {
+    this.done = undefined
+    if (this.goal === 0) this.turn(1)
   }
 
   point(on: boolean, from = 0) {
@@ -359,10 +454,19 @@ export class Balloon {
     this.vy += vy
     this.wake()
   }
-  /** Its tie moved by this much on screen: the balloon is left behind for a moment. */
-  drag(dx: number, dy: number) {
+  /** Its tie moved by this much on screen: the balloon is left behind for a moment. `placed`: it was given a new place, not scrolled. */
+  drag(dx: number, dy: number, placed = false) {
     if (this.mode !== 'tied' || this.o.reduced) return
+    // Turning, it isn't near its rest. Its tie moved, so it's drawn from there: it stays where it was on the page.
+    if (this.g < 1 || !this.goal) {
+      if (!placed) return
+      this.x -= dx
+      this.y -= dy
+      return this.wake()
+    }
     const [rx, ry] = this.rest()
+    // Still on its way up: scrolling doesn't hurry it.
+    if (Math.abs(this.x - rx) > 14 || this.y - ry > 12 || ry - this.y > 14) return
     this.x = clamp(this.x - dx * 0.3, rx - 12, rx + 12)
     this.y = clamp(this.y - dy * 0.3, ry - 7, ry + 9)
     this.wake()
@@ -386,12 +490,15 @@ export class Balloon {
     const ms = (v: number) => v * (this.o.slow ?? 1)
     const quick = this.o.reduced
     if (this.mode === 'landing') this.arrive()
+    this.greened = true
     this.q.greenClip.setAttribute('r', '30')
     // The light on it changes with it.
-    if (!quick) this.svg.animate([{ '--ov-lit': this.o.hue }, { '--ov-lit': this.o.green }] as Keyframe[], { duration: ms(320), easing: 'cubic-bezier(.3,0,.3,1)' })
+    if (!quick && this.g > 0) this.el.animate([{ '--ov-lit': this.o.hue }, { '--ov-lit': this.o.green }] as Keyframe[], { duration: ms(320), easing: 'cubic-bezier(.3,0,.3,1)' })
     this.light(this.o.green)
     this.q.check.setAttribute('stroke-dashoffset', '0')
     this.q.num.style.opacity = '0'
+    // From a round pin, whose check is finer.
+    if (!quick && this.g === 0) this.q.check.animate([{ strokeWidth: '1.3px', transform: 'scale(.8)' }, { strokeWidth: '1.8px', transform: 'none' }], { duration: ms(200), delay: ms(Math.max(0, -this.t) * 1000 + 60), easing: 'ease-out', fill: 'backwards' })
     if (!quick && (fly || this.o.picture)) {
       this.q.greenClip.animate([{ r: '0px' }, { r: '30px' }], { duration: ms(320), easing: 'cubic-bezier(.3,0,.3,1)' })
       this.q.num.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms(140) })
@@ -401,7 +508,7 @@ export class Balloon {
     }
     if (!fly) return
     if (quick) {
-      const a = this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay: 700, fill: 'forwards' })
+      const a = this.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay: 700, fill: 'forwards' })
       a.onfinish = () => done?.()
       return
     }
@@ -410,6 +517,8 @@ export class Balloon {
   }
 
   private letGo() {
+    this.g = this.goal = 1
+    this.low = false
     this.mode = 'flying'
     this.fixedAt = -1
     this.since = this.t
@@ -425,10 +534,12 @@ export class Balloon {
     this.done = done
     this.work(false)
     if (this.o.reduced) {
-      this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).onfinish = () => done?.()
+      this.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }).onfinish = () => done?.()
       return
     }
     this.mode = 'popped'
+    this.g = this.goal = 1
+    this.low = false
     this.since = this.t
     const cy = this.y - KNOT_Y
     const fill = this.q.fill.style.fill
@@ -448,20 +559,21 @@ export class Balloon {
 
   /** Only fades: a filter hid it, nothing happened to it. */
   fade(done?: () => void) {
-    this.svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 * (this.o.slow ?? 1), fill: 'forwards' }).onfinish = () => done?.()
+    this.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 * (this.o.slow ?? 1), fill: 'forwards' }).onfinish = () => done?.()
   }
 
   destroy() {
+    if (this.mv?.face) onPage--
     awake.delete(this)
     this.done = undefined
-    this.svg.remove()
+    this.el.remove()
   }
 
   private shown = true
   private show(on: boolean) {
     if (this.shown === on) return
     this.shown = on
-    for (const e of [this.o.picture?.mover?.el ?? this.svg, ...(this.o.picture?.cords ?? []), this.o.picture?.knob]) if (e) e.style.opacity = on ? '' : '0'
+    for (const e of [this.o.picture?.mover?.el ?? this.el, ...(this.o.picture?.cords ?? []), this.o.picture?.knob]) if (e) e.style.opacity = on ? '' : '0'
   }
   private arrive() {
     this.mode = 'tied'
@@ -472,12 +584,19 @@ export class Balloon {
     this.quiet = 0
     if (this.o.reduced) return void ([this.x, this.y] = this.rest(), this.settleString(), this.draw())
     awake.add(this)
-    const m = this.o.picture?.mover
-    if (m) m.el.style.willChange = 'transform'
+    if (!this.mv?.face) this.hint('transform')
     if (!raf) raf = requestAnimationFrame(loop)
   }
 
+  private hint(v: string) {
+    this.layered = !!v
+    if (this.mv) for (const e of [...this.mv.els, this.mv.face]) if (e) e.style.willChange = v
+  }
+
   frame(dt: number) {
+    // A pin gets its layers once it's near full size: made while it's a dot, they'd show it soft on the
+    // way up. And only while there are few.
+    if (this.mv?.face && !this.layered && onPage <= LAYERED && (this.mode !== 'landing' || this.size > 0.85)) this.hint('transform')
     this.acc += dt / (this.o.slow ?? 1)
     while (this.acc >= STEP) {
       this.acc -= STEP
@@ -486,12 +605,11 @@ export class Balloon {
     this.draw()
     const speed = Math.abs(this.vx) + Math.abs(this.vy) + Math.abs(this.va) * 6 + Math.abs(this.vsq) * 12
     const loose = this.pts.reduce((m, p) => Math.max(m, Math.abs(p.x - p.px) + Math.abs(p.y - p.py)), 0)
-    this.quiet = this.mode === 'tied' && !this.working && !this.adrift && !this.carried && this.full === this.fullTo && this.fixedAt < 0 && speed < 0.6 && loose < 0.004 ? this.quiet + 1 : 0
+    this.quiet = this.mode === 'tied' && this.g === 1 && this.goal === 1 && !this.working && !this.adrift && !this.carried && this.full === this.fullTo && this.fixedAt < 0 && speed < 0.6 && loose < 0.004 ? this.quiet + 1 : 0
     if (this.quiet > 8) {
       awake.delete(this)
-      const m = this.o.picture?.mover
-      if (!m) return
-      m.el.style.willChange = ''
+      if (!this.mv) return
+      this.hint('')
       // Tied somewhere new: painted there, so its string's shadow is right.
       if (Math.hypot(this.x - this.base!.x, this.y - this.base!.y) > 6) this.rebase()
       this.draw()
@@ -557,13 +675,28 @@ export class Balloon {
         }
       }
       const held = this.mode === 'landing' && t < 0.24
-      const [tx, ty] = held ? [0, -1] : this.rest()
+      const age = t - this.turnAt
+      // Turning from a round pin or back into one: how far along, and on the corner until it has filled.
+      const down = this.goal === 0 && age > 0
+      const flat = down || (this.goal === 1 && this.g < 1 && age < 0.07)
+      if (age > (this.goal ? 0.05 : 0) && this.g !== this.goal) this.g = clamp(this.g + (this.goal ? h / 0.2 : -h / 0.15), 0, 1)
+      const [tx, ty] = held ? [0, -1] : flat ? [this.ax, this.ay + KNOT_Y] : this.rest()
       // While its fix is being made, a slow drift: alive, not busy.
       const drift = this.working || this.adrift ? Math.sin(t * 2.1 + this.phase) * 1.2 : 0
-      const k = held ? 900 : 165
-      const c = held ? 60 : 12.5
-      this.vx += ((tx + drift - this.x) * k * 0.62 - this.vx * c * 0.62) * h
+      const k = held ? 900 : flat ? 520 : 165
+      const c = held ? 60 : flat ? 44 : 12.5
+      const across = flat ? 1 : 0.62
+      this.vx += ((tx + drift - this.x) * k * across - this.vx * c * across) * h
       this.vy += ((ty - this.y) * k - this.vy * c) * h
+      if (down) {
+        const off = Math.hypot(tx - this.x, ty - this.y)
+        // It gives a little as it lands.
+        if (off < 4 && !this.touched) {
+          this.touched = true
+          this.vsq -= 2
+        }
+        if (this.g === 0 && off < 0.3 && Math.abs(this.sq) < 0.006 && Math.abs(this.vsq) < 0.15) return this.finish()
+      }
     }
     if (this.mode !== 'popped' || t - this.since < 0.07) {
       this.x += this.vx * h
@@ -587,7 +720,7 @@ export class Balloon {
 
   private finish() {
     awake.delete(this)
-    this.svg.style.display = 'none'
+    this.el.style.display = 'none'
     const d = this.done
     this.done = undefined
     d?.()
@@ -626,7 +759,9 @@ export class Balloon {
         p[i].x += ((p[i - 1].x + p[i + 1].x) / 2 - p[i].x) * 0.16
         p[i].y += ((p[i - 1].y + p[i + 1].y) / 2 - p[i].y) * 0.16
       }
-    for (let k = 0; k < 10; k++) {
+    // In a crowd nobody follows one string.
+    const passes = awake.size > LAYERED ? 4 : 10
+    for (let k = 0; k < passes; k++) {
       if (tied) (p[0].x = this.ax), (p[0].y = this.ay)
       if (held) (p[N - 1].x = this.x), (p[N - 1].y = this.y)
       for (let i = 1; i < N; i++) {
@@ -726,7 +861,8 @@ export class Balloon {
     const line = this.line()
     const { q } = this
     // It runs on over the front of the knot, and in under where it's tied.
-    const up = OFF * Math.max(0, this.size)
+    // Drawn apart, the string lies on top of its balloon, so it stops at the wraps instead of crossing them.
+    const up = (this.o.picture?.cords || !this.o.picture ? -1.35 : OFF) * Math.max(0, this.size)
     const lean = this.a + (this.o.picture?.tilt ?? 0)
     const tilt = (lean * Math.PI) / 180
     const d = this.curve(up ? [...line, { x: p[N - 1].x - Math.sin(tilt) * up, y: p[N - 1].y + Math.cos(tilt) * up }] : line)
@@ -743,21 +879,88 @@ export class Balloon {
       this.whole(false)
     }
     const s = Math.max(0, this.size)
-    const m = this.o.picture?.mover
-    if (!m) return this.paint(line, this.x, this.y, s, this.a, this.sq, clamp((1 - s) / 0.6, 0, 1))
+    if (this.disc) this.turned()
+    // Let go or burst, it isn't one shape any more: drawn as it goes.
+    const m = this.mode === 'flying' || this.mode === 'popped' ? undefined : this.mv
+    if (!m) {
+      if (this.mv && this.look0 !== 'free') {
+        this.look0 = 'free'
+        for (const e of [...this.mv.els, this.mv.face]) if (e) e.style.transform = 'none'
+      }
+      return this.paint(line, this.x, this.y, s, this.a, this.sq, clamp((1 - s) / 0.6, 0, 1))
+    }
     // Painted once, at full size, and again only when its folds or its light would look different.
     const b = this.base!
     const slack = Math.round(clamp((1 - s) / 0.6, 0, 1) * 5) / 5
     const tip = Math.round(this.a / 4) * 4
     // Coming up, or on its way to a new tie, the string isn't where its shadow was painted.
-    this.away = this.mode === 'landing' || !!this.carried || Math.hypot(this.x - b.x, this.y - b.y) > 6
+    this.away = !m.face && (this.mode === 'landing' || !!this.carried || Math.hypot(this.x - b.x, this.y - b.y) > 6)
     const look = `${slack} ${tip} ${this.away}`
     if (look !== this.look0) {
       this.look0 = look
       this.paint(b.line, b.x, b.y, 1, 0, 0, slack, tip)
-      m.el.style.transformOrigin = `${r2(m.at[0] + b.x * m.k)}px ${r2(m.at[1] + b.y * m.k)}px`
+      const at = (y: number) => `${r2(m.at[0] + b.x * m.k)}px ${r2(m.at[1] + y * m.k)}px`
+      for (const e of m.els) e.style.transformOrigin = at(b.y)
+      if (m.face) {
+        m.face.style.transformOrigin = at(b.y - KNOT_Y)
+        // Level comes from its box here, not from the drawing.
+        q.mark.setAttribute('transform', `translate(${r2(b.x)} ${r2(b.y - KNOT_Y)})`)
+        this.part = 1
+      }
     }
-    m.el.style.transform = `translate(${r2((this.x - b.x) * m.k)}px, ${r2((this.y - b.y) * m.k)}px) rotate(${r2(this.a)}deg) scale(${(s * (1 - this.sq * 0.8)).toFixed(4)}, ${(s * (1 + this.sq)).toFixed(4)})`
+    const to = `translate(${r2((this.x - b.x) * m.k)}px, ${r2((this.y - b.y) * m.k)}px) rotate(${r2(this.a)}deg) scale(${(s * (1 - this.sq * 0.8)).toFixed(4)}, ${(s * (1 + this.sq)).toFixed(4)})`
+    for (const e of m.els) e.style.transform = to
+    if (!m.face) return
+    m.face.style.transform = `rotate(${r2(-this.a)}deg)`
+    // Landing, its shadows part from it as it leaves the page.
+    const near = this.mode === 'landing' ? clamp(Math.hypot(this.x, this.y) / 14, 0, 1) : 1
+    const part = near < 1 ? r2(near / Math.max(s, 0.2)) : 1
+    if (part !== this.part) {
+      this.part = part
+      q.cast.setAttribute('transform', `translate(${r2(b.x + 1.1 * part)} ${r2(b.y + 2.2 * part - KNOT_Y)})`)
+      q.wide.setAttribute('transform', `translate(${r2(b.x + 4 * part)} ${r2(b.y + 8.5 * part - KNOT_Y)})`)
+    }
+    this.cordShadow(line, 4 * near, 8.5 * near, 0)
+  }
+
+  /** Part pin, part balloon: the flat disc clears off the rubber, the knot comes out from under it, and what hangs under it shows once it's off the corner. */
+  private turned() {
+    const { mv, disc, g } = this
+    const b = this.base
+    if (!mv || !disc || !b) return
+    // The tie and the string show once the balloon is off them, however it turned round.
+    const off = Math.hypot(this.x - this.ax, this.y - KNOT_Y - this.ay) - 14
+    if (g === 1 && this.goal && off > 5) this.low = false
+    const on = g < 1 || !this.goal
+    const e = g * g * (3 - 2 * g)
+    const [shade, body] = mv.els
+    const [back, front] = [shade.nextElementSibling as SVGElement, body.nextElementSibling as SVGElement]
+    const under = this.low ? String(r2(clamp(off / 5, 0, 1))) : ''
+    disc.style.visibility = on ? 'visible' : 'hidden'
+    disc.style.opacity = String(r2(1 - clamp((g - 0.1) / 0.6, 0, 1)))
+    back.style.opacity = front.style.opacity = under
+    shade.style.opacity = on ? String(r2(e)) : ''
+    const [x, y] = [b.x, b.y - KNOT_Y]
+    // The rubber is as wide as the pin. Only the knot isn't: it's let out from under it.
+    this.svg.style.clipPath = on ? `circle(${r2(11.4 + 6 * e)}px at ${r2(x)}px ${r2(y)}px)` : ''
+    if (!on) return
+    disc.style.left = `${r2(x - 11)}px`
+    disc.style.top = `${r2(y - 11)}px`
+    disc.style.boxShadow = this.o.ring ?? ''
+  }
+
+  private cordShadow(line: { x: number; y: number }[], dx: number, dy: number, high: number) {
+    const { q } = this
+    // The string's shadow starts at the tie and parts from the string as it climbs, fading into the shadow of the knot.
+    const free = clamp(high * 5, 0, 1)
+    const lift = (c: { x: number; y: number }, i: number) => {
+      const k = Math.max(free, i / (N - 1))
+      return { x: c.x + dx * k, y: c.y + dy * k }
+    }
+    const end = lift(line[N - 1], N - 1)
+    for (const [k, v] of [['x1', line[0].x], ['y1', line[0].y], ['x2', end.x], ['y2', end.y]] as const) q.fade.setAttribute(k, String(r2(v)))
+    q.cordCast.setAttribute('d', this.curve(line.map(lift)))
+    q.cordCast.style.opacity = this.away ? '0' : String(1 - high)
   }
 
   /** The balloon and its shadows, in this pose. */
@@ -770,10 +973,10 @@ export class Balloon {
       // Fades from a third of the way up, through a little blur, so there's no moment it stops being there.
       const u = clamp((this.t - this.since - 0.32) / (FLY - 0.32), 0, 1)
       const e = u * u * (3 - 2 * u)
-      this.svg.style.opacity = String(r2(1 - e))
-      this.svg.style.filter = e ? `blur(${r2(2.4 * e)}px)` : ''
+      this.el.style.opacity = String(r2(1 - e))
+      this.el.style.filter = e ? `blur(${r2(2.4 * e)}px)` : ''
     }
-    const near = this.mode === 'landing' && !this.o.picture?.mover ? clamp(Math.hypot(x, y) / 14, 0, 1) : 1
+    const near = this.mode === 'landing' && !this.mv ? clamp(Math.hypot(x, y) / 14, 0, 1) : 1
     const sx = s * (1 - sq * 0.8)
     const sy = s * (1 + sq)
     const turn = `rotate(${r2(lean)}) scale(${r2(sx * 100) / 100} ${r2(sy * 100) / 100}) translate(0 ${-KNOT_Y})`
@@ -785,23 +988,14 @@ export class Balloon {
     q.cast.style.opacity = String(s === 0 ? 0 : r2(0.3 * (1 - high)))
     q.wide.setAttribute('transform', `translate(${r2(x + dx)} ${r2(y + dy)}) ${turn}`)
     q.wide.style.opacity = String(s === 0 ? 0 : r2(0.42 * (1 - 0.8 * high)))
-    // The string's shadow starts at the tie and parts from the string as it climbs, fading into the shadow of the knot.
-    const free = clamp(high * 5, 0, 1)
-    const lift = (c: { x: number; y: number }, i: number) => {
-      const k = Math.max(free, i / (N - 1))
-      return { x: c.x + dx * k, y: c.y + dy * k }
-    }
-    const end = lift(line[N - 1], N - 1)
-    for (const [k, v] of [['x1', line[0].x], ['y1', line[0].y], ['x2', end.x], ['y2', end.y]] as const) q.fade.setAttribute(k, String(r2(v)))
-    q.cordCast.setAttribute('d', this.curve(line.map(lift)))
-    q.cordCast.style.opacity = this.away ? '0' : String(1 - high)
+    this.cordShadow(line, dx, dy, high)
     // Limp, the folds run deep and far up; each breath of air pulls them smooth.
     const reach = r2(1 + 0.45 * slack)
     q.folds.setAttribute('transform', `translate(0 12.5) scale(${this.o.picture?.body ? 0.62 : 1} ${reach}) translate(0 -12.5)`)
     q.folds.style.opacity = String(r2(clamp(0.78 + 0.22 * slack - 3 * Math.max(0, s - 1) - 2 * sq, 0.35, 1)))
     // The light stays where it is while the balloon turns under it, so its reflection slides over the rubber. The numeral stays level.
     q.light.setAttribute('transform', `rotate(${r2(-tip * 1.7)})`)
-    q.mark.setAttribute('transform', `rotate(${r2(-tip)})`)
+    q.mark.setAttribute('transform', `${this.mv?.face ? `translate(${r2(x)} ${r2(y)}) ${turn} ` : ''}rotate(${r2(-tip)})`)
     if (this.mode === 'popped') {
       const f = this.t - this.since
       q.bits.style.opacity = String(clamp((0.62 - f) / 0.26, 0, 1))

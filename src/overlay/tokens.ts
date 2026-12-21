@@ -120,7 +120,7 @@ export const LINK = { color: C.text, textDecorationLine: 'underline', textDecora
 // --ov-cast is how light a balloon's coloured shadow is: on the dark panel it
 // has to stay a shadow, not a glow.
 const HUE = {
-  light: '--ov-cast:.72; --ov-green:#34C759; --ov-red:#FF383C; --ov-error:#E5173A; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-cyan:oklch(0.65 0.16 215); --ov-indigo:oklch(0.55 0.24 275); --ov-magenta:oklch(0.6 0.25 330);',
+  light: '--ov-cast:.72; --ov-green:#34C759; --ov-red:#FF383C; --ov-error:#E5173A; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-cyan:oklch(0.65 0.16 215); --ov-indigo:oklch(0.55 0.24 275); --ov-magenta:oklch(0.55 0.245 330);',
   dark: '--ov-cast:.4; --ov-green:#30D158; --ov-red:#FF4245; --ov-error:#E5173A; --ov-orange:#FF9230; --ov-purple:#6D7CFF; --ov-yellow:#FFE16B; --ov-cyan:oklch(0.75 0.15 215); --ov-indigo:oklch(0.66 0.22 275); --ov-magenta:oklch(0.7 0.23 330);',
 }
 // Readable versions of each hue, checked to WCAG AA (4.5:1) on the panel:

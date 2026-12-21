@@ -67,8 +67,8 @@ export function messageFor(s: State): Message | null {
   const cut = s.runResult && !s.runResult.added ? s.runResult : null
   if (cut?.stopped) return { id: 'stopped', dot: N.idle, text: 'Run stopped' }
   if (cut?.failed.length) return { id: 'finished', dot: C.red, text: `Last run failed · ${ago(s.lastRunAt)}`, action: { kind: 'retry', label: 'Retry', style: 'link' } }
-  if (s.lastRunAt > 0) return { id: 'clear', dot: C.green, text: `All clear · ${ago(s.lastRunAt)}` }
-  return looked(s) ? { id: 'clear', dot: C.green, text: 'All clear' } : { id: 'idle', dot: N.idle, muted: true, text: 'Click to run a skill' }
+  if (s.lastRunAt > 0) return { id: 'clear', dot: C.green, text: `No open issues · ${ago(s.lastRunAt)}` }
+  return looked(s) ? { id: 'clear', dot: C.green, text: 'No open issues' } : { id: 'idle', dot: N.idle, muted: true, text: 'Click to run a skill' }
 }
 
 /** "2 errors · 1 warning · 4 suggestions": only the severities there are. */
@@ -316,7 +316,7 @@ function Welcome({ wanted, open, right, onClick }: { wanted: boolean; open: bool
   useEffect(() => {
     if (!show) return
     const b = new Balloon({ hue: C.red, ink: '#fff', label: '', at: [8, -34], green: C.green, greenInk: '#18181B', delay: 700 * SLOW, reduced: reduced(), slow: SLOW })
-    host.current!.appendChild(b.svg)
+    host.current!.appendChild(b.el)
     bal.current = b
     const tugs = [3500, 12000, 30000].map((t) => window.setTimeout(() => b.tug(), t))
     return () => {

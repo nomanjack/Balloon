@@ -8,7 +8,7 @@ import { isOverlayNode, selectorFor } from './dom'
 
 /** The source of what it finds. */
 export const CHECK = 'balloon'
-const MET = 'overlay.met'
+const MET = 'balloon.met'
 
 /** Whether this browser has been through the first look. */
 export function met() {

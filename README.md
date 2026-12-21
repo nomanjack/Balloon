@@ -11,21 +11,21 @@ npm run dev        # http://localhost:3210
 
 ## Connect your agent
 
-`server/overlay-server.mjs` is an MCP server with no dependencies. `.mcp.json` registers it for Claude Code in this folder, so starting `claude` here starts it (approve the `overlay` server when asked). Any other MCP client can run `node server/overlay-server.mjs`.
+`server/balloon-server.mjs` is an MCP server with no dependencies. `.mcp.json` registers it for Claude Code in this folder, so starting `claude` here starts it (approve the `balloon` server when asked). Any other MCP client can run `node server/balloon-server.mjs`.
 
-**Another project:** Settings → **Set up your agent** has a prompt to paste into your agent there, and the same command for a terminal: `node "<this folder>/server/overlay-server.mjs" setup` adds Balloon to that project's `.mcp.json` (keeping what's in it; it refuses a `.mcp.json` that isn't valid JSON). Start a new agent session in that project and approve the server. The page's status line turns to "Connected to …" by itself.
+**Another project:** Settings → **Set up your agent** has a prompt to paste into your agent there, and the same command for a terminal: `node "<this folder>/server/balloon-server.mjs" setup` adds Balloon to that project's `.mcp.json` (keeping what's in it; it refuses a `.mcp.json` that isn't valid JSON). Start a new agent session in that project and approve the server. The page's status line turns to "Connected to …" by itself.
 
 1. Press Fix (or Fix all) on a finding. It shows **Sent**.
-2. Ask your agent: "fix my Balloon findings". It calls `overlay_get_findings` (the button shows **Fixing…**), changes the code, then `overlay_mark_fixed` with a one-line note, or `overlay_couldnt_fix` with the reason.
+2. Ask your agent: "fix my Balloon findings". It calls `balloon_get_findings` (the button shows **Fixing…**), changes the code, then `balloon_mark_fixed` with a one-line note, or `balloon_couldnt_fix` with the reason.
 3. The finding shows **Fixed** with the agent's note, or **Couldn't fix** with its reason. Balloon takes the agent's word: there are no built-in checks to run again.
 
-Replies work the same way: a message on a finding's thread waits on the server ("Sent. Your agent answers when you ask it to check Balloon."), `overlay_get_findings` hands it to the agent along with the conversation so far, and `overlay_reply` puts the answer in the thread. Asked to fix it in the thread, the agent edits the code and calls `overlay_mark_fixed`. The server keeps each conversation, so it survives a page reload, for as long as the agent's session lasts.
+Replies work the same way: a message on a finding's thread waits on the server ("Sent. Your agent answers when you ask it to check Balloon."), `balloon_get_findings` hands it to the agent along with the conversation so far, and `balloon_reply` puts the answer in the thread. Asked to fix it in the thread, the agent edits the code and calls `balloon_mark_fixed`. The server keeps each conversation, so it survives a page reload, for as long as the agent's session lasts.
 
-Skill runs too. Connected, the Skills list is read from your three skill folders (`~/.agents/skills`, `~/.claude/skills`, `.claude/skills` here). Run sends the skill to the server with the page's address, width and an outline of the page (each visible element's selector, text, size and the styles a design skill looks at, at most 300). Your agent reads the skill's own `SKILL.md` (its path comes from the server's list, never from the page), reviews the page, and reports with `overlay_report_findings`, then `overlay_finish_run`. Findings appear as they're reported; one whose selector matches nothing on the page is dropped. In Fix mode the agent also fixes each one and marks it fixed. Stop tells the agent to stop.
+Skill runs too. Connected, the Skills list is read from your three skill folders (`~/.agents/skills`, `~/.claude/skills`, `.claude/skills` here). Run sends the skill to the server with the page's address, width and an outline of the page (each visible element's selector, text, size and the styles a design skill looks at, at most 300). Your agent reads the skill's own `SKILL.md` (its path comes from the server's list, never from the page), reviews the page, and reports with `balloon_report_findings`, then `balloon_finish_run`. Findings appear as they're reported; one whose selector matches nothing on the page is dropped. In Fix mode the agent also fixes each one and marks it fixed. Stop tells the agent to stop.
 
 **Search skills.sh.** The Skills search field also searches skills.sh (from 2 characters), under your own matches. It uses the public endpoint `npx skills find` uses, with the same multi-word ranking (`server/registry.mjs`). Results are cached for 5 minutes, identical searches share one request, and while a query loads the results of what you typed a moment ago are narrowed in place, so the list never blanks. Requests time out at 3s; a dropped connection or a 5xx is retried once; rate limits, offline and timeouts each say so, and earlier results stay up when a search fails. Install runs `npx skills add <owner/repo> --skill <name> -g -a claude-code` through the server (only plain owner/repo sources and skill names, no shell), then rescans. With no server running, search goes through the dev server (`app/api/skills-search`) and Install becomes "Command", which copies that line. ↑↓ move through results; a row opens its skills.sh page.
 
-The server listens on `127.0.0.1:4848` (`OVERLAY_PORT` to change; `NEXT_PUBLIC_OVERLAY_PORT` for the page), only answers pages served from this machine, and exits when the agent's session ends. With no server running, Balloon uses the prototype's mocked agent, so the State control and `/review` work as before.
+The server listens on `127.0.0.1:4848` (`BALLOON_PORT` to change; `NEXT_PUBLIC_BALLOON_PORT` for the page), only answers pages served from this machine, and exits when the agent's session ends. With no server running, Balloon uses the prototype's mocked agent, so the State control and `/review` work as before.
 
 ## Layout
 
@@ -41,7 +41,7 @@ The server listens on `127.0.0.1:4848` (`OVERLAY_PORT` to change; `NEXT_PUBLIC_O
 - `src/overlay/dom.ts`: a stable selector for an element, and telling dev-tool chrome from the page.
 - `mock/`: `skills.ts`, `findings.ts`. Used when no agent is connected.
 - `server/registry.mjs`: skills.sh search (cache, shared requests, ranking, retries), used by the server and by `app/api/skills-search` (prototype only).
-- `server/overlay-server.mjs`: the Balloon server (MCP for the agent, local HTTP for the page). `src/overlay/agentLink.ts` is the page's side.
+- `server/balloon-server.mjs`: the Balloon server (MCP for the agent, local HTTP for the page). `src/overlay/agentLink.ts` is the page's side.
 
 ## Adding an alert
 

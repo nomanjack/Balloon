@@ -361,7 +361,7 @@ export function FindingsSection() {
 }
 
 function FindingsClear({ swapped }: { swapped?: boolean }) {
-  const { s, d, askRun, stopRun, retryFailed, connect } = useOv()
+  const { s, d, askRun, retryFailed, connect } = useOv()
   const last = rerunTarget(s)
   const [fadeIn] = useState(swapped ? FADE_IN : undefined)
   const { run, runResult } = s
@@ -385,14 +385,9 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
   // and makes the panel taller.
   const now = () => {
     if (run) {
-      const stop = (
-        <EmptyBtn onClick={stopRun} icon={I.stop(7)} ink={1.25}>
-          Stop
-        </EmptyBtn>
-      )
       // A real agent starts when it's asked to, not when Run is pressed.
-      if (queued) return page('running', 'Waiting for your agent', 'Ask it to check Balloon to start the run.', stop)
-      return page('running', 'Checking this page', `Running ${run.label} on this page.`, stop)
+      if (queued) return page('running', 'Waiting for your agent', 'Ask it to check Balloon to start the run.', null)
+      return page('running', 'Checking this page', `Running ${run.label} on this page.`, null)
     }
     if (s.agentError) {
       const long = s.agentError.length > 44
@@ -407,15 +402,15 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
       return page('failed', 'The last run failed', runResult.reason ? `${runResult.reason.replace(/\.$/, '')}.` : 'Your agent didn’t say why. Try it again.', <EmptyBtn onClick={retryFailed}>Try again</EmptyBtn>)
     if (runResult && !runResult.added && runResult.stopped) return page('stopped', 'The run was stopped', 'Run it again to check the whole page.', rerun)
     // "No open issues" only once something has looked.
-    if (looked(s)) return page('clear', 'No open issues here', 'Run a skill again after your next change.', rerun)
+    if (looked(s)) return page('clear', 'No open issues', 'Run a skill again after your next change.', rerun)
     if (!s.skills.length) return page('first', 'No skills installed', 'Add one to start checking this page.', <EmptyBtn onClick={skills}>Add skills</EmptyBtn>)
     return page('first', 'No skill has run yet', 'Run one to pin issues on this page.', rerun)
   }
   const { scene, title, sub, button, full } = now()
   return (
     <Body>
-      {/* Undo takes the header's free side, so it coming and going moves nothing. Run and Stop are the button below. */}
-      <Header textRight={!!s.undo && !run} right={s.undo && !run ? <UndoNote /> : undefined}>Findings</Header>
+      {/* Stop is where the list has it, so the first finding landing doesn't move it from under the pointer. */}
+      <Header textRight={!!s.undo && !run} right={run ? <RunButton /> : s.undo ? <UndoNote /> : undefined}>Findings</Header>
       <Empty fadeIn={fadeIn} scene={scene} progress={run ? blown(run) : 0} waiting={queued} title={title} sub={sub} full={full}>
         {button}
       </Empty>
@@ -1639,8 +1634,8 @@ function Snippet({ text, label }: { text: string; label: string }) {
 // project's .mcp.json. The status line follows the real connection live.
 export function SetupSection() {
   const { s, d } = useOv()
-  const root = process.env.NEXT_PUBLIC_OVERLAY_ROOT ?? 'overlay'
-  const command = `node "${root}/server/overlay-server.mjs" setup`
+  const root = process.env.NEXT_PUBLIC_BALLOON_ROOT ?? 'balloon'
+  const command = `node "${root}/server/balloon-server.mjs" setup`
   const prompt = `Add Balloon to this project: run ${command} in the project folder. Then tell me to start a new session here, so Balloon connects.`
   const agent = s.link?.agent
   const where = agent ? `Connected to ${agentName(agent)}` : s.link ? 'Waiting for your agent' : 'No agent connected'

@@ -94,7 +94,7 @@ const popup = async (x: Kit, then?: (id: string) => void) => {
 
 export const SCENARIOS: Scenario[] = [
   // ── Notch ──
-  { id: 'notch-clear', group: 'Notch', title: 'All clear', size: 'notch', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastRunAt: Date.now() - 60_000 } }) } },
+  { id: 'notch-clear', group: 'Notch', title: 'No open issues', size: 'notch', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastRunAt: Date.now() - 60_000 } }) } },
   { id: 'notch-idle', group: 'Notch', title: 'Nothing run yet', size: 'notch', run: (x) => x.proto({ findings: 0 }) },
   { id: 'notch-findings', group: 'Notch', title: 'Findings (handle cycles)', size: 'notch', run: (x) => findings(x) },
   { id: 'notch-running', group: 'Notch', title: 'Running a skill', size: 'notch', run: running },
@@ -108,7 +108,7 @@ export const SCENARIOS: Scenario[] = [
   { id: 'findings', group: 'Findings', title: 'Findings', size: 'panel', run: (x) => { findings(x); x.api.d({ type: 'jump', scenario: 'f', patch: { lastSkillId: x.skill(1) } }); x.open('findings') } },
   { id: 'findings-first', group: 'Findings', title: 'Before any skill has run', size: 'panel', run: (x) => { findings(x); x.open('findings') } },
   { id: 'findings-many', group: 'Findings', title: '60 findings', size: 'panel', run: (x) => { findings(x, 60); x.open('findings') } },
-  { id: 'findings-clear', group: 'Findings', title: 'All clear', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastSkillId: x.skill(1), lastRunAt: Date.now() - 60_000 } }); x.open('findings') } },
+  { id: 'findings-clear', group: 'Findings', title: 'No open issues', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastSkillId: x.skill(1), lastRunAt: Date.now() - 60_000 } }); x.open('findings') } },
   { id: 'findings-empty', group: 'Findings', title: 'Nothing run yet', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.open('findings') } },
   { id: 'findings-empty-noagent', group: 'Findings', title: 'Nothing run yet, no agent', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'agent', on: false }); x.open('findings') } },
   { id: 'findings-noskills', group: 'Findings', title: 'Nothing run yet, no skills installed', size: 'panel', run: (x) => { x.proto({ findings: 0, skills: 0 }); x.open('findings') } },

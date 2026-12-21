@@ -1,4 +1,5 @@
 'use client'
+import './saved'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Ctx, groupFindings, hover, initialState, modeFor, reducer, rerunTarget, visibleFindings, type Action, type Api, type State } from './store'
@@ -621,7 +622,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
   }, [s.finishedNew, s.runResult])
 
   // Preferences survive a reload (per browser; falls back silently).
-  const PREFS = 'overlay.prefs'
+  const PREFS = 'balloon.prefs'
   const prefsLoaded = useRef(false)
   useEffect(() => {
     // A review frame uses its URL's theme and leaves your saved prefs alone.
