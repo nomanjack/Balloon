@@ -277,7 +277,8 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           </Btn>
         </span>
         <div style={{ display: 'flex', gap: SP.block, marginLeft: 'auto' }}>
-          {offer && !threadOpen ? (
+          {/* Once it's fixed there's no prompt left to copy: Reply, to talk about the fix. */}
+          {offer && !threadOpen && !fixed ? (
             <Btn kind="quiet" onClick={() => onFix(null, true)}>
               <Hold>{copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : 'Copy prompt'}</Hold>
             </Btn>
