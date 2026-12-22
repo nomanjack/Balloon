@@ -14,7 +14,7 @@ export const KNOT = 'M1.5 11.9L3 14.1Q3.6 15.15 2.4 15.35Q0 15.8 -2.4 15.35Q-3.6
 export const SHINE = 'M-7.7 -2.2C-7.4 -4.9 -5.9 -7 -3.7 -8'
 export const GLINT = 'M-7.5 1.1h.01'
 /** Where the rubber is gathered into the neck: folds that run out of it and taper away, no two the same length. They start under the string, so they have no visible end. Drawn twice, the dark and beside it the side that faces the light, and softened together: rubber has no hard edges. */
-const FOLDS = [
+export const FOLDS = [
   'M-.95 12.5C-3 11 -6 8.6 -7.4 5.2C-5.4 7.8 -3 9.6 -.7 12.5Z',
   'M-.5 12.5C-1.9 10.2 -3.6 8.4 -4.1 5.8C-2.8 7.6 -1.3 9.5 -.2 12.5Z',
   'M-.1 12.5C-.5 10.4 -.7 8.9 -.4 7.2C0 8.9 .25 10.4 .2 12.5Z',
@@ -22,15 +22,20 @@ const FOLDS = [
   'M.7 12.5C2.9 10.1 5 8.4 6.4 6.1C5.6 8.9 3.2 11 .95 12.5Z',
 ].join('')
 /** The same gathers below the string, and the crease above the rolled lip they end in. */
-const PLEATS = 'M-.6 13C-1 13.6 -1.5 14.1 -2.1 14.5C-1.2 14.2 -.6 13.7 -.2 13ZM.4 13C.8 13.6 1.2 14.1 1.9 14.5C1.5 13.9 1.2 13.5 .8 13ZM-3 14.35Q0 15.05 3 14.35Q0 14.7 -3 14.35Z'
+export const PLEATS = 'M-.6 13C-1 13.6 -1.5 14.1 -2.1 14.5C-1.2 14.2 -.6 13.7 -.2 13ZM.4 13C.8 13.6 1.2 14.1 1.9 14.5C1.5 13.9 1.2 13.5 .8 13ZM-3 14.35Q0 15.05 3 14.35Q0 14.7 -3 14.35Z'
 /** The light along the top of the lip, strongest on the left. */
-const LIP = 'M-2.85 14.75Q-1.5 15.2 .9 15.1Q-1.4 14.8 -2.85 14.75Z'
+export const LIP = 'M-2.85 14.75Q-1.5 15.2 .9 15.1Q-1.4 14.8 -2.85 14.75Z'
 /** Light thrown back by the page onto the shaded edge, just inside it. */
 const BOUNCE = 'M9.95 .6C9.7 3.2 8.6 5.6 6.8 7.4C8.1 5.4 9.2 3.1 9.95 .6Z'
 /** The string, wound twice round the neck and pulled tight. */
-const WRAP = ['M-1.5 12.15Q0 12.6 1.5 12.2', 'M-1.65 12.95Q0 13.4 1.65 13']
+export const WRAP = ['M-1.5 12.15Q0 12.6 1.5 12.2', 'M-1.65 12.95Q0 13.4 1.65 13']
 /** Where the string comes out from under it, from the bottom of the knot. */
 const OFF = -2.3
+/** Scraps of a popped balloon: an edge that was stretched round, a torn one, and the torn one curling over to show the inside. */
+const SCRAPS = [
+  ['M-3.5 1.2C-3.6 -1.1 -2 -2.6 0 -2.7C2 -2.7 3.5 -1.4 3.9 0.6C2.6 0.7 1.7 1.5 1.4 3.1C0.7 2.2 0.1 1.9 -.6 2.2C-1.2 1.2 -2.3 0.8 -3.5 1.2Z', 'M3.9 0.6C2.6 0.7 1.7 1.5 1.4 3.1C0.7 2.2 0.1 1.9 -.6 2.2C-1.2 1.2 -2.3 0.8 -3.5 1.2C-2.3 0.1 -1.2 0.3 -.5 1.1C0.2 0.9 0.8 1.1 1.2 1.6C1.6 0.4 2.5 -.2 3.9 0.6Z'],
+  ['M-2.9 2.8C-3.8 0.3 -2.8 -2.2 -.4 -2.5C1.7 -2.7 3.5 -1.7 4.3 -.4C2.9 -.5 1.9 0.4 1 0.9C0.3 1.2 -1.4 1.3 -2.9 2.8Z', 'M4.3 -.4C2.9 -.5 1.9 0.4 1 0.9C0.3 1.2 -1.4 1.3 -2.9 2.8C-2.2 0.8 -.6 0.5 0.5 0.1C1.4 -.3 2.5 -1.3 4.3 -.4Z'],
+]
 export const CHECK = 'M-4.2 .2L-1.4 3L4.3 -3.2'
 const KNOT_Y = 15.3
 
@@ -85,7 +90,7 @@ function loop(t: number) {
 
 export class Balloon {
   readonly svg: SVGSVGElement
-  private q: Record<'cast' | 'wide' | 'fade' | 'cordCast' | 'ring' | 'case' | 'cord' | 'tie' | 'body' | 'light' | 'folds' | 'wrap' | 'knot' | 'mark' | 'num' | 'fill' | 'green' | 'greenClip' | 'check' | 'air' | 'bits', SVGElement>
+  private q: Record<'cast' | 'wide' | 'fade' | 'cordCast' | 'ring' | 'case' | 'cord' | 'ply' | 'tie' | 'body' | 'light' | 'folds' | 'wrap' | 'knot' | 'mark' | 'num' | 'fill' | 'green' | 'greenClip' | 'check' | 'air' | 'bits', SVGElement>
   private o: Options
   private pts: P[] = []
   // The knot: a spring toward its rest, so it overshoots a little and sways back.
@@ -153,6 +158,7 @@ export class Balloon {
         <g data-q="mark"><text data-q="num" y="3.6" text-anchor="middle" style="font-size:11px;font-weight:500;font-variant-numeric:tabular-nums"></text><path data-q="check" d="${CHECK}" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1 2" stroke-dashoffset="1.2"/></g>
       </g>
       <path data-q="cord" fill="none" stroke="#18181B" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+      <g data-q="ply" fill="none" stroke-linecap="butt" style="display:none"><path stroke="#000" stroke-opacity=".11" stroke-width="1.05" stroke-dasharray=".24 .56"/><path stroke="#fff" stroke-opacity=".34" stroke-width=".3" transform="translate(-.24 -.1)"/></g>
       <g data-q="knot" fill="none" stroke-linecap="round"><path data-q="wrap" d="${WRAP.join('')}" stroke="#18181B" stroke-width=".85"/><path d="${WRAP.join('')}" stroke="#fff" stroke-opacity=".3" stroke-width=".16" transform="translate(-.1 -.2)"/></g>
       <circle data-q="tie" r="1.9" fill="#18181B"/>
       <g data-q="bits"/>`
@@ -187,6 +193,7 @@ export class Balloon {
     q.cord.style.stroke = q.wrap.style.stroke = q.tie.style.fill = cord
     q.air.style.cssText += `;stroke:none;fill:${cord};fill-opacity:.55`
     if (!dot) q.tie.style.display = 'none'
+    q.ply.style.display = ''
     if (art) q.green.insertAdjacentHTML('afterend', art)
     if (!check) return
     q.check.setAttribute('stroke-dashoffset', '0')
@@ -358,10 +365,11 @@ export class Balloon {
     const fill = this.q.fill.style.fill
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * 6.283 + 0.35 + Math.random() * 0.3
-      const el = document.createElementNS(NS, 'path')
+      const el = document.createElementNS(NS, 'g')
       // Torn pieces, curled, no two alike.
       const s = 0.75 + Math.random() * 0.55
-      el.setAttribute('d', i % 3 ? 'M-3.4 -1.2Q-.6 -3.6 3 -1.6Q3.6 .6 1.4 1.5Q-.6 .6 -2.2 1.9Q-3.8 .8 -3.4 -1.2Z' : 'M-2.4 -2.2Q.8 -2.8 2.5 -.2Q1.6 2.6 -.6 2.2Q-.9 .6 -2.6 .4Z')
+      const [out, inside] = SCRAPS[i % 3 ? 0 : 1]
+      el.innerHTML = `<path d="${out}"/><path d="${inside}" fill="#000" fill-opacity=".3"/><path d="M-1.8 -1.2Q-1.2 -1.9 -.4 -2" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".7" stroke-linecap="round"/>`
       el.style.fill = fill
       el.dataset.s = String(s)
       const v = 120 + Math.random() * 90
@@ -601,10 +609,11 @@ export class Balloon {
 
   private draw() {
     const p = this.pts
-    // A string tied to nothing keeps a little of its curl.
+    // A string tied to nothing keeps a little of its curl, once there's enough of it out to curl.
+    const curl = 1.1 * Math.min(1, Math.hypot(p[N - 1].x - p[0].x, p[N - 1].y - p[0].y) / 12)
     // Tied, each point is eased towards its neighbours, so a tight bend stays round however big it's drawn.
     const line = this.loose
-      ? p.map((c, i) => ({ x: c.x + Math.sin((1 - i / (N - 1)) * 7.5) * 1.1, y: c.y }))
+      ? p.map((c, i) => ({ x: c.x + Math.sin((1 - i / (N - 1)) * 7.5) * curl, y: c.y }))
       : p.map((c, i) => (i % (N - 1) ? { x: (p[i - 1].x + 2 * c.x + p[i + 1].x) / 4, y: (p[i - 1].y + 2 * c.y + p[i + 1].y) / 4 } : c))
     const { q } = this
     // It runs on over the front of the knot, and in under where it's tied.
@@ -614,6 +623,7 @@ export class Balloon {
     if (this.working && !this.o.reduced) q.air.setAttribute('d', this.air())
     q.case.setAttribute('d', d)
     q.cord.setAttribute('d', d)
+    if (this.o.picture) for (const e of q.ply.children) e.setAttribute('d', d)
     // How far off the page it is: the shadow slides down, softens and thins as it climbs.
     const high = this.mode === 'flying' ? clamp((this.t - this.since) / 0.9, 0, 1) : 0
     if (high) {

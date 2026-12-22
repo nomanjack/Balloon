@@ -19,12 +19,12 @@ export interface Message {
   breathe?: boolean
   text: string
   muted?: boolean
-  action?: { kind: 'connect' | 'undo' | 'show' | 'retry'; label: string; all?: string[]; style: 'primary' | 'link'; busy?: boolean }
+  action?: { kind: 'connect' | 'undo' | 'show' | 'retry'; label: string; style: 'primary' | 'link'; busy?: boolean }
 }
 
 export function messageFor(s: State): Message | null {
   // Each of Connect, Retry and Reconnect holds only its own width: they never swap in place.
-  const connecting = (label: string) => ({ kind: 'connect' as const, label: s.agentConnecting ? 'Connecting…' : label, all: [label], busy: s.agentConnecting, style: 'primary' as const })
+  const connecting = (label: string) => ({ kind: 'connect' as const, label: s.agentConnecting ? 'Connecting…' : label, busy: s.agentConnecting, style: 'primary' as const })
   if (s.agentConnecting && s.connectToFix) return { id: 'looking', dot: N.text, breathe: true, text: 'Connecting to your agent' }
   // Stays up while connecting, so pressing Connect has an answer.
   if (s.flash === 'noagent' || s.agentConnecting) return { id: 'noagent', dot: C.orange, text: 'Connect your agent to run skills', action: connecting('Connect') }
@@ -112,7 +112,8 @@ export const widthFor = (s: State, mode: NotchMode) => fit(baseWidth(s, mode))
 /** 14 in, words, then the action pill, 4 from the edge; no action: 14. */
 function messageWidth(m: Message) {
   const a = m.action
-  const aw = a ? Math.max(...(a.all ?? [a.label]).map(textW)) + 20 : 0
+  // The pill fits what it says now (a waiting one has its ring in front), like every button.
+  const aw = a ? textW(a.label) + (a.label.endsWith('…') ? 16 : 0) + 20 : 0
   const w = 14 + textW(m.text) + (a ? 12 + aw : 0) + (a ? 4 : 14)
   return Math.min(340, Math.max(NOTCH_W.min, w))
 }
@@ -392,7 +393,7 @@ function MessageView({ m, onAction }: { m: Message; onAction: () => void }) {
               : { height: 24, padding: '0 10px', borderRadius: 12, background: N.track, color: N.text, ...T.control, fontWeight: 500 }
           }
         >
-          <Hold all={a.all ?? [a.label]} busy={a.busy}>{a.label}</Hold>
+          <Hold>{a.label}</Hold>
         </button>
       )}
     </div>

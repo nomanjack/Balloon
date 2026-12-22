@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { C, EASE_OUT, EIO, LINK, MONO, PRESS, R, SLOW, SP, T, TAB, inkOf, onMark, reduced } from './tokens'
-import { BODY } from './balloon'
 import {
   ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Folder, Globe,
   LayoutGrid, List, Play, Search, Shrink, Sliders, Stop, X,
@@ -392,59 +391,126 @@ export function Status({ color, ink, children }: { color: string; ink?: string; 
   return <span style={{ minWidth: 0, maxWidth: '100%', ...wash(color, ink) }}>{children}</span>
 }
 
-/** Waiting on the agent: a small balloon fills up in two breaths, lets the air out, and goes again. The pin being fixed breathes at the same pace. */
-function Filling({ on }: { on: boolean }) {
-  const rm = reduced()
+/** Transit's button: the old label goes up and out, then the new one rises in, while the button slides to the new width. */
+const MORPH = { out: 140, in: 200, width: 260, ease: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' }
+
+/**
+ * A button's label, for buttons that change what they say. The button always
+ * fits what it says now: on a change it slides to the new width while the old
+ * label goes up and out through a little blur and the new one rises in after
+ * it. A waiting label ("Connecting…", "Fixing…") gets a turning ring in front.
+ * `lead` is an icon in front of the label (Copied's check), part of the same
+ * change. Until it settles the button doesn't press in and ignores clicks.
+ */
+export function Hold({ children, lead }: { children: string; lead?: ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const ruler = useRef<HTMLSpanElement>(null)
+  const face = useRef<HTMLSpanElement>(null)
+  // What's on the button now; it only changes once the old label has gone.
+  const [shown, setShown] = useState({ label: children, lead })
+  const key = children + (lead ? ' +' : '')
+  const was = useRef(key)
+  const busy = useRef(false)
+  const entering = useRef(false)
+
+  const fitTo = (animate: boolean) => {
+    const b = box.current!
+    const w = ruler.current!.offsetWidth
+    b.style.transition = animate && !reduced() ? `width ${dur(MORPH.width)}ms ${MORPH.ease}` : 'none'
+    b.style.width = `${w}px`
+  }
+  useLayoutEffect(() => fitTo(false), []) // eslint-disable-line react-hooks/exhaustive-deps
+  // The font arriving, or anything else that resizes the words without a change of label.
+  useEffect(() => {
+    const ro = new ResizeObserver(() => !busy.current && fitTo(false))
+    ro.observe(ruler.current!)
+    return () => ro.disconnect()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While it changes, the button neither presses in nor takes a click.
+  useEffect(() => {
+    const btn = box.current!.closest('button')
+    if (!btn) return
+    const stop = (e: Event) => {
+      if (!busy.current) return
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    btn.addEventListener('click', stop, true)
+    return () => btn.removeEventListener('click', stop, true)
+  }, [])
+  const settle = (on: boolean) => {
+    busy.current = on
+    const btn = box.current?.closest('button')
+    if (btn) on ? btn.setAttribute('data-morphing', '') : btn.removeAttribute('data-morphing')
+  }
+
+  useLayoutEffect(() => {
+    if (was.current === key) return
+    was.current = key
+    settle(true)
+    fitTo(true)
+    const rm = reduced()
+    // From wherever it is: a change can land while the last one is still playing.
+    const cs = getComputedStyle(face.current!)
+    const now = { opacity: cs.opacity, transform: cs.transform, filter: cs.filter }
+    face.current!.getAnimations().forEach((x) => x.cancel())
+    const out = face.current!.animate(
+      [now, rm ? { opacity: 0 } : { opacity: 0, transform: 'translateY(-4px)', filter: 'blur(3px)' }],
+      { duration: dur(rm ? 100 : MORPH.out), easing: 'ease-in', fill: 'forwards' },
+    )
+    out.onfinish = () => {
+      entering.current = true
+      setShown({ label: children, lead })
+    }
+    return () => {
+      out.onfinish = null
+    }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Same label, a newer icon: no change to play.
+  useEffect(() => {
+    if (!busy.current && shown.label === children && shown.lead !== lead) setShown({ label: children, lead })
+  }, [lead]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    if (!entering.current) return
+    entering.current = false
+    const rm = reduced()
+    face.current!.getAnimations().forEach((a) => a.cancel())
+    const inn = face.current!.animate(
+      [rm ? { opacity: 0 } : { opacity: 0, transform: 'translateY(4px)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }],
+      { duration: dur(rm ? 150 : MORPH.in), easing: MORPH.ease, fill: 'backwards' },
+    )
+    inn.onfinish = () => {
+      // A newer change may already be on its way out.
+      if (was.current === shown.label + (shown.lead ? ' +' : '')) settle(false)
+    }
+  }, [shown])
+
+  const say = (label: string, icon: ReactNode) => (
+    <>
+      {label.endsWith('…') ? <Ring /> : icon}
+      <span>{label}</span>
+    </>
+  )
+  const row: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }
   return (
-    <svg aria-hidden width={12} height={14} viewBox="-12 -12 24 28" fill="currentColor" style={{ flex: '0 0 12px', display: 'block' }}>
-      <path d={BODY} opacity={0.24} />
-      <path d={BODY} style={{ transformOrigin: '0 15px', animation: on ? (rm ? `ov-breathe ${1900 * SLOW}ms ease-in-out infinite` : `ov-fill ${1900 * SLOW}ms infinite`) : undefined }} />
-    </svg>
+    // Clipped across, not up and down: the words blur a little past their line as they go.
+    <span ref={box} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', verticalAlign: 'top', overflowX: 'clip', textDecoration: 'inherit' }}>
+      {/* Holds the line's height; the words sit over it. */}
+      <span aria-hidden>{'\u200b'}</span>
+      <span ref={ruler} aria-hidden style={{ ...row, position: 'absolute', left: 0, top: 0, visibility: 'hidden' }}>
+        {say(children, lead)}
+      </span>
+      <span ref={face} aria-live="polite" style={{ ...row, position: 'absolute', inset: 0, justifyContent: 'center', textDecoration: 'inherit' }}>
+        {say(shown.label, shown.lead)}
+      </span>
+    </span>
   )
 }
 
-/**
- * A label that changes in place. The labels it can switch to are laid out in
- * the same cell, so the control keeps one width and never shifts its
- * neighbours. A waiting label ("Connecting…", "Fixing…") takes no room: it
- * shows as a small turning ring inside the resting label's width, so a button
- * keeps the same side padding as every other button. List only the labels
- * this control can actually switch to, or the widest one pads the rest.
- */
-export function Hold({ all, children, align = 'center' }: { all: string[]; children: string; align?: 'center' | 'end'; busy?: boolean }) {
-  // The old word goes in 100ms; the new one sharpens from 2px of blur and 97%
-  // in 160ms.
-  const rm = reduced()
-  const labels = [...new Set([...all, children])]
-  const waits = (l: string) => l.endsWith('…') && labels.some((x) => !x.endsWith('…'))
-  return (
-    <span style={{ display: 'inline-grid', verticalAlign: 'top', justifyItems: align, textDecoration: 'inherit' }}>
-      {labels.map((l) => {
-        const on = l === children
-        const ms = on ? (rm ? 150 : 160) : 100
-        const fade = {
-          gridArea: '1 / 1',
-          opacity: on ? 1 : 0,
-          filter: on || rm ? 'blur(0px)' : 'blur(2px)',
-          transform: on || rm ? 'none' : 'scale(.97)',
-          transition: `opacity ${ms}ms ${EASE_OUT}, filter ${ms}ms ${EASE_OUT}, transform ${ms}ms ${EASE_OUT}`,
-        } as const
-        if (waits(l))
-          return (
-            // No width of its own: the balloon centres on the cell the other labels set.
-            <span key={l} aria-hidden={!on} style={{ ...fade, width: 0, justifySelf: 'center', alignSelf: 'center', display: 'flex', justifyContent: 'center' }}>
-              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{l}</span>
-              <Filling on={on} />
-            </span>
-          )
-        return (
-          <span key={l} aria-hidden={!on} style={{ ...fade, textDecoration: 'inherit', whiteSpace: 'nowrap' }}>
-            {l}
-          </span>
-        )
-      })}
-    </span>
-  )
+function Ring() {
+  return <span aria-hidden style={{ flex: '0 0 10px', width: 10, height: 10, borderRadius: '50%', border: '1.5px solid color-mix(in srgb, currentColor 30%, transparent)', borderTopColor: 'currentColor', animation: 'ov-spin .6s linear infinite' }} />
 }
 
 // ── How the last move was made ──────────────────────────────────────────────

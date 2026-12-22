@@ -310,7 +310,7 @@ export const GLOBAL_CSS = `
    stays put when clicked. */
 [data-overlay-root] button:active:not(:disabled):not([data-overlay-pin]) { scale: .97; }
 /* Full-width folder headers darken like rows instead: 97% would move them 5px a side. */
-[data-overlay-root] [data-group]:active:not(:disabled) { scale: none; }
+[data-overlay-root] [data-group]:active:not(:disabled), [data-overlay-root] button[data-morphing]:active { scale: none; }
 /* Zero specificity: a button with its own transitions lists scale itself (PRESS). */
 :where([data-overlay-root] button:not([data-overlay-pin])) { transition: scale 160ms ${EASE_OUT}; }
 [data-row][role='button']:active, [data-finding-row]:active { background: var(--ov-fill2) !important; transition: none !important; }
@@ -384,13 +384,6 @@ export const GLOBAL_CSS = `
 /* The hovered row's round pin: a ring grows out and fades. */
 @keyframes ov-pulse { from { transform: scale(1); opacity: 1 } to { transform: scale(1.45); opacity: 0 } }
 @keyframes ov-spin { to { transform: rotate(360deg) } }
-@keyframes ov-fill {
-  0% { transform: scale(.4); animation-timing-function: cubic-bezier(.3,0,.2,1) }
-  34% { transform: scale(.74); animation-timing-function: ease-in-out }
-  44% { transform: scale(.7); animation-timing-function: cubic-bezier(.3,0,.2,1) }
-  76% { transform: scale(1) }
-  84% { transform: scale(1); animation-timing-function: cubic-bezier(.5,0,.3,1) }
-  100% { transform: scale(.4) }
 }
 /* An empty screen's popped balloon: the pieces fly out from its middle. */
 @keyframes ov-burst { from { opacity: 0; transform: translate(var(--bx), var(--by)) scale(.4) } 25% { opacity: 1 } to { opacity: 1; transform: none } }

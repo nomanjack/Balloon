@@ -728,7 +728,8 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
           // Without an agent, F copies the fix prompt, like the button.
           if (st.agent) fix(cur.id)
           else copyText(promptFor(cur))
-        } else if (cur && e.key.toLowerCase() === 'd') {
+        } else if (cur && e.key.toLowerCase() === 'd' && cur.status === 'open') {
+          // Like the card: a finding being fixed, or fixed, has nothing to dismiss.
           const next = list[i + 1] ?? list[i - 1]
           input.key = true
           d({ type: 'dismiss', id: cur.id })

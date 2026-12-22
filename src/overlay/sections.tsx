@@ -89,7 +89,7 @@ function RunButton() {
         <span style={{ display: 'flex', width: 10, justifyContent: 'center', color: C.text }}>{s.run ? I.stop(7) : I.play(10)}</span>
         {/* On a narrow window the name gives way first: at most 30% of it. */}
         <span style={{ maxWidth: 'min(170px, 30vw)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          <Hold all={['Run', 'Stop']}>{s.run ? 'Stop' : 'Run'}</Hold> {name}
+          <Hold>{s.run ? 'Stop' : 'Run'}</Hold> {name}
         </span>
       </button>
       <span data-divider style={{ width: 1, height: 14, background: C.icon }} />
@@ -249,12 +249,12 @@ function AlertCard({ a }: { a: Alert }) {
           (a.action.primary ? (
             // As wide as its words.
             <Btn kind="primary" disabled={a.action.busy} onClick={a.action.onClick}>
-              {a.action.label}
+              <Hold>{a.action.label}</Hold>
             </Btn>
           ) : (
             // Glass like Dismiss beside it: both are buttons, side by side.
             <Btn disabled={a.action.busy} onClick={a.action.onClick}>
-              {a.action.label}
+              <Hold>{a.action.label}</Hold>
             </Btn>
           ))}
         {a.dismiss && (
@@ -375,7 +375,9 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
             {I.play(10)} Run {last.name}
           </Btn>
         ) : (
-          <Btn onClick={go}>{s.skills.length ? 'Choose a skill' : 'Set up skills'}</Btn>
+          <Btn onClick={go}>
+            <Hold>{s.skills.length ? 'Choose a skill' : 'Set up skills'}</Hold>
+          </Btn>
         )}
       </Empty>
     </Body>
@@ -551,8 +553,7 @@ function FindingsFooter() {
             else fixAll()
           }}
         >
-          {/* As wide as its words; copying keeps one width so the flash doesn't jump. */}
-          {s.agent ? 'Fix all' : <Hold all={['Copy prompts', 'Copied', 'Copy failed']}>{flash === 'fix' ? 'Copied' : flash === 'fail' ? 'Copy failed' : 'Copy prompts'}</Hold>}
+          <Hold>{s.agent ? 'Fix all' : flash === 'fix' ? 'Copied' : flash === 'fail' ? 'Copy failed' : 'Copy prompts'}</Hold>
         </Btn>
       </span>
     </>
@@ -1014,11 +1015,11 @@ export function RegistryDetail({ k }: { k: RegistrySkill }) {
             )
           ) : server ? (
             <Btn kind="primary" disabled={st === 'installing'} onClick={() => act()}>
-              <Hold all={['Install', 'Installing…', 'Retry']}>{st === 'installing' ? 'Installing…' : st === 'failed' ? 'Retry' : 'Install'}</Hold>
+              <Hold>{st === 'installing' ? 'Installing…' : st === 'failed' ? 'Retry' : 'Install'}</Hold>
             </Btn>
           ) : (
             <Btn kind="primary" onClick={() => act()}>
-              {st === 'copied' ? I.check(14) : I.copy(14)} <Hold all={['Copy command', 'Copied']}>{st === 'copied' ? 'Copied' : 'Copy command'}</Hold>
+              <Hold lead={st === 'copied' ? I.check(14) : I.copy(14)}>{st === 'copied' ? 'Copied' : 'Copy command'}</Hold>
             </Btn>
           )}
         </>
@@ -1508,7 +1509,7 @@ export function SettingsSection() {
           </Btn>
         ) : (
           <Btn kind="primary" disabled={s.agentConnecting} onClick={connect}>
-            <Hold all={['Connect', 'Connecting…']}>{s.agentConnecting ? 'Connecting…' : 'Connect'}</Hold>
+            <Hold>{s.agentConnecting ? 'Connecting…' : 'Connect'}</Hold>
           </Btn>
         )}
       </Row>

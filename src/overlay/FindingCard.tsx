@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Finding } from './model'
 import { elementGone, useOv } from './store'
 import { CHECK } from './check'
-import { C, EASE_OUT, LINK, R, SP, T, nodeColor } from './tokens'
+import { C, EASE_OUT, LINK, R, SP, T, nodeColor, SLOW } from './tokens'
 import { Btn, Fold, Hold, I, MidEllipsis, Status, input as via, useScrollFade, wash } from './ui'
 import { rangeLabel, sameLayout, windowWidth } from './host'
 
@@ -120,6 +120,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
   const color = nodeColor(f, s.settings.skillColors)
   const fixed = f.status === 'fixed'
   const fixing = f.status === 'fixing'
+  const dismissable = f.status === 'open'
   // Watched the fix land (not opened on one already fixed): the check and the note arrive.
   const sawFix = useRef(!fixed).current && fixed
   // Failed while you watched: the reason unfolds, like the fix note does.
@@ -256,43 +257,39 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
       {notice}
       {/* Detail: the pane's own footer, level with the list's. Only Fix is filled. */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: '0 0 auto', ...(detail ? { borderTop: `1px solid ${C.hairline}`, padding: '10px 12px 10px 16px', minHeight: 49 } : { marginTop: SP.block }) }}>
-        <Btn
-          kind="quiet"
-          // Pull the quiet button's padding out so its label sits on the text edge.
-          style={{ marginLeft: -4 }}
-          onClick={() => {
-            d({ type: 'dismiss', id: f.id })
-            onDone?.()
-          }}
+        {/* Only while there's something to decide: once a fix is on its way or has landed,
+            there's nothing to dismiss, so it fades out and the other actions stay put. */}
+        <span
+          aria-hidden={!dismissable || undefined}
+          style={{ display: 'flex', opacity: dismissable ? 1 : 0, visibility: dismissable ? 'visible' : 'hidden', transition: `opacity ${120 * SLOW}ms ${EASE_OUT}, visibility 0s linear ${dismissable ? 0 : 120 * SLOW}ms` }}
         >
-          Dismiss
-        </Btn>
-        <div style={{ display: 'flex', gap: SP.block }}>
+          <Btn
+            kind="quiet"
+            // Pull the quiet button's padding out so its label sits on the text edge.
+            style={{ marginLeft: -4 }}
+            disabled={!dismissable}
+            onClick={() => {
+              d({ type: 'dismiss', id: f.id })
+              onDone?.()
+            }}
+          >
+            Dismiss
+          </Btn>
+        </span>
+        <div style={{ display: 'flex', gap: SP.block, marginLeft: 'auto' }}>
           {offer && !threadOpen ? (
             <Btn kind="quiet" onClick={() => onFix(null, true)}>
-              <Hold all={['Copy prompt', 'Copied', 'Copy failed']}>{copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : 'Copy prompt'}</Hold>
+              <Hold>{copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : 'Copy prompt'}</Hold>
             </Btn>
           ) : (
             !threadOpen && <Btn kind="quiet" onClick={openThread}>Reply</Btn>
           )}
-          <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={fixing || fixed || connecting} // As wide as its words.
+          <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={fixing || fixed || connecting}
             style={{ justifyContent: 'center', opacity: fixed || fixing || connecting ? 1 : undefined, color: fixed ? C.text2 : undefined }}>
-            {fixed ? (
-              // The check sharpens in through 2px of blur, 150ms.
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, animation: sawFix ? `ov-blur-in 150ms ${EASE_OUT} both` : undefined }}>
-                <span style={{ display: 'flex', color: C.green }}>{I.check(14)}</span> Fixed
-              </span>
-            ) : (
-              // Every label in one cell, so the button never changes width and
-              // Reply stays put. While waiting (for your agent to pick it up,
-              // then for the fix) it turns a ring inside Fix's own width.
-              <Hold
-                // Offered as Connect to fix: it keeps that width to the end, so nothing moves as it connects.
-                all={offered || offer ? ['Connect to fix', 'Connecting…', 'Fix', 'Waiting for your agent…', 'Fixing…', ...(f.fixError ? ['Try again'] : [])] : s.agent ? ['Fix', 'Waiting for your agent…', 'Fixing…', ...(f.fixError ? ['Try again'] : [])] : ['Copy prompt', 'Copied', 'Copy failed']}
-              >
-                {offer ? (connecting ? 'Connecting…' : 'Connect to fix') : fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
-              </Hold>
-            )}
+            {/* As wide as what it says: it slides to each new width, and Reply moves with it. */}
+            <Hold lead={fixed ? <span style={{ display: 'flex', color: C.green }}>{I.check(14)}</span> : undefined}>
+              {fixed ? 'Fixed' : offer ? (connecting ? 'Connecting…' : 'Connect to fix') : fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
+            </Hold>
           </Btn>
         </div>
       </div>
