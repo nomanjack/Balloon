@@ -20,6 +20,17 @@ export const DEEP = tone('calc(l * .8)', 1.12, true, '80%, #000')
 export const DARK = tone('calc(l * .6)', 1, true, '58%, #000')
 /** Facing it. */
 export const GLOW = tone('calc(l + (1 - l) * .55)', 0.8, false, '52%, #fff')
+const thin = (c: string, a: number) => `color-mix(in srgb, ${c} ${a}%, transparent)`
+/** On something this small a full turn would make yellow look orange, and those two have to stay apart. */
+export const pinTurn = (hue: string) => turnOf(hue) / 4
+/** A round pin under the balloons' light, much fainter: lighter at the upper left, deeper at the lower right, and close to its own colour under the numeral, which is checked against it. */
+export const PIN_WASH = `radial-gradient(circle at 28% -12%, ${thin(GLOW, 74)}, ${thin(GLOW, 30)} 20%, ${thin(GLOW, 0)} 35%), radial-gradient(circle at 32% 12%, ${thin(DEEP, 0)} 18%, ${thin(DEEP, 64)} 100%)`
+/** The line round a pin or a balloon on a page: its own colour, a step deeper and just as clean. See-through or darker, it would go grey against the page. `--ov-rim` turns its hue: a deeper yellow is olive unless it leans to amber. */
+const RIM = RICH ? 'oklch(from var(--ov-lit) calc(l * .86) calc(c * 1.12) calc(h + var(--ov-rim, 0)))' : 'color-mix(in srgb, var(--ov-lit) 86%, #000)'
+/** Its edge: light along the top, a fainter line of it all round, shade along the bottom, then the rim. */
+export const PIN_EDGE = `inset 0 1px .5px ${thin('#fff', 46)}, inset 0 0 0 .75px ${thin('#fff', 14)}, inset 0 -1px 1.5px ${thin(DEEP, 40)}, 0 0 0 .5px ${RIM}`
+/** Its shadow, in its own colour: where it touches the page, and how far off it is. */
+export const PIN_CAST = `0 1px 2.5px .5px ${thin(DEEP, 38)}, 0 4px 8px ${thin(DEEP, 28)}`
 /** What it throws on the page: light that came through the rubber. */
 export const CAST = tone('calc(l * var(--ov-cast, .72))', 0.9, false, '70%, #000')
 /** Yellow and orange go olive and brown as they darken, so their shades lean to red. */
@@ -286,7 +297,7 @@ export class Balloon {
     svg.setAttribute('height', '1')
     svg.setAttribute('aria-hidden', 'true')
     svg.style.cssText = 'position:absolute;overflow:visible;pointer-events:none;display:block'
-    // White edge, then the colour: it holds on any page. Every layer is flat.
+    // A deep edge, then the colour: it holds on any page. The dark string keeps a white one. Every layer is flat.
     svg.innerHTML = `
       <defs>${soft(`${id}b_16`, 0.16)}${soft(`${id}b_22`, 0.22)}${soft(`${id}b_32`, 0.32)}${soft(`${id}b_4`, 0.4)}${soft(`${id}b_5`, 0.5)}${soft(`${id}b1_1`, 1.1)}${soft(`${id}b1_3`, 1.3)}${soft(`${id}b5`, 5)}<clipPath id="${id}g"><circle data-q="greenClip" cx="0" cy="14" r="0"/></clipPath><linearGradient id="${id}s" data-q="fade" gradientUnits="userSpaceOnUse"><stop stop-opacity=".2"/><stop offset="1" stop-opacity=".05"/></linearGradient><radialGradient id="${id}d" gradientUnits="userSpaceOnUse" cx="-3.4" cy="-4.4" r="17.5"><stop offset=".4" stop-opacity="0" style="stop-color:${DEEP}"/><stop offset=".72" stop-opacity=".42" style="stop-color:${DEEP}"/><stop offset="1" stop-opacity=".95" style="stop-color:${DEEP}"/></radialGradient><radialGradient id="${id}g1" gradientUnits="userSpaceOnUse" ${o.picture ? `cx="-5" cy="-6.4" r="13"` : `cx="-6.6" cy="-7" r="4.8"`}><stop stop-opacity=".95" style="stop-color:${GLOW}"/><stop offset=".45" stop-opacity=".45" style="stop-color:${GLOW}"/><stop offset="1" stop-opacity="0" style="stop-color:${GLOW}"/></radialGradient><linearGradient id="${id}w" gradientUnits="userSpaceOnUse" x1="-7.6" y1="-7.4" x2="-3.4" y2="-3.2"><stop offset=".08" stop-color="#fff" stop-opacity=".98"/><stop offset=".45" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient><radialGradient id="${id}e" gradientUnits="userSpaceOnUse" cx="-2.2" cy="-2.6" r="13.8"><stop offset=".84" stop-opacity="0" style="stop-color:${GLOW}"/><stop offset=".97" stop-opacity=".85" style="stop-color:${GLOW}"/></radialGradient><linearGradient id="${id}k" gradientUnits="userSpaceOnUse" x1="0" y1="${NECK[0]}" x2="0" y2="${NECK[1]}"><stop stop-opacity="0" style="stop-color:${DARK}"/><stop offset="1" stop-opacity=".6" style="stop-color:${DARK}"/></linearGradient><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="12.4"><stop stop-opacity=".05" style="stop-color:${DARK}"/><stop offset=".8" stop-opacity=".8" style="stop-color:${DARK}"/><stop offset="1" stop-opacity=".6" style="stop-color:${DARK}"/></linearGradient><linearGradient id="${id}r" gradientUnits="userSpaceOnUse" x1="0" y1="5.2" x2="0" y2="11.8"><stop stop-color="#fff" stop-opacity=".1"/><stop offset=".5" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
       <path data-q="wide" d="${BODY}" filter="url(#${id}b5)" style="fill:${CAST}"/>
@@ -296,7 +307,7 @@ export class Balloon {
       <path data-q="case" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path data-q="air" fill="#C4C4CB" stroke="#fff" stroke-width=".8" paint-order="stroke" style="opacity:0;transition:opacity .18s"/>
       <g data-q="body">
-        <path data-edge d="${BODY}" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>
+        <path data-edge d="${BODY}" stroke-width="1" stroke-linejoin="round" style="fill:${RIM};stroke:${RIM}"/>
         <path data-edge d="${WRAP.join('')}" fill="none" stroke="#fff" stroke-width="1.85" stroke-linecap="round"/>
         <path data-q="fill" d="${BODY}"/>
         <path data-q="green" d="${BODY}" clip-path="url(#${id}g)"/>
@@ -369,6 +380,7 @@ export class Balloon {
     // The round pin lies between the rubber and the numeral, so the number never changes hands.
     const disc = (this.disc = box())
     disc.style.cssText += ';width:22px;height:22px;border-radius:50%;visibility:hidden'
+    disc.style.backgroundImage = PIN_WASH
     const body = box(svg, disc, face)
     this.mv = { els: [shade, body], face, k: 1, at: [0, 0] }
     return box(shade, back, body, front)
@@ -428,9 +440,13 @@ export class Balloon {
   }
 
   private light(hue: string) {
-    if (this.disc) this.disc.style.background = hue
+    if (this.disc) {
+      this.disc.style.backgroundColor = hue
+      this.disc.style.setProperty('--ov-turn', String(pinTurn(hue)))
+    }
     this.el.style.setProperty('--ov-lit', hue)
     this.el.style.setProperty('--ov-turn', String(turnOf(hue)))
+    this.el.style.setProperty('--ov-rim', String(turnOf(hue) * 0.7))
   }
 
   /** Blown up, or let down, to this much of its size. */

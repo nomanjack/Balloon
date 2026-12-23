@@ -251,7 +251,7 @@ function Agent({ tied }: SceneProps) {
   const ring = u(WEIGHT_X, 67.5)
   const held = u(WEIGHT_X + 8, 9)
   useLayoutEffect(() => {
-    const b = new Balloon({ hue: 'var(--ov-indigo)', ink: INK, label: '', at: u(68, 39), green: 'var(--ov-green)', greenInk: INK, delay: 60 * SLOW, still: still() || tied, reduced: reduced(), slow: SLOW, picture: { cord: CORD, cords: cords.current, mover: { el: box.current!, k: s * PX, at: [69 * PX, 110 * PX] } } })
+    const b = new Balloon({ hue: 'var(--ov-art-indigo)', ink: INK, label: '', at: u(68, 39), green: 'var(--ov-green)', greenInk: INK, delay: 60 * SLOW, still: still() || tied, reduced: reduced(), slow: SLOW, picture: { cord: CORD, cords: cords.current, mover: { el: box.current!, k: s * PX, at: [69 * PX, 110 * PX] } } })
     host.current!.appendChild(b.el)
     bal.current = b
     if (tied) b.tieTo(ring, held, true)
@@ -512,7 +512,7 @@ function First() {
         <rect x={48} y={56} width={104} height={60} rx={11} fill="none" stroke="var(--ov-yellow)" strokeWidth={1.8} />
       </Layer>
       {/* Tied on as pins are: to the top right corner of what they're about. The smaller one is lighter, so it goes further and later. */}
-      <Flying tie={[99, 70]} at={[111, 23]} s={1.47} hue="var(--ov-error)" ink="#fff" label="1" wait={UP[0]} tied float={{ name: 'breeze-a', time: `8s linear ${UP[0] + 1300}ms 5` }} />
+      <Flying tie={[99, 70]} at={[111, 23]} s={1.47} hue="var(--ov-error)" label="1" wait={UP[0]} tied float={{ name: 'breeze-a', time: `8s linear ${UP[0] + 1300}ms 5` }} />
       <Flying tie={[150, 58]} at={[160, 20]} s={1.18} hue="var(--ov-yellow)" label="2" wait={UP[1]} tied float={{ name: 'breeze-b', time: `8s linear ${UP[0] + 1480}ms 5` }} />
     </>
   )
@@ -531,7 +531,7 @@ function Crease({ d, dark, by }: { d: string; dark: number; by: number }) {
 /** Never blown up: lying on its side, creased where the air was let out, gathered into a rolled lip. The last of it goes as the picture arrives; then it only breathes in its sleep. */
 function Limp() {
   const id = useId()
-  const hue = 'var(--ov-magenta)'
+  const hue = 'var(--ov-art-magenta)'
   const body = 'M46 62C38 76 44 94 62 98C82 102 98 92 110 84C121 77 130 75 141 77L143 64C129 60 118 61 106 59C92 57 84 48 70 47C59 46 51 53 46 62Z'
   const lip = { cx: 143, cy: 70.6, rx: 5, ry: 11.4, transform: 'rotate(9 143 70.6)' }
   return (

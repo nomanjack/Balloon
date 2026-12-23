@@ -5,8 +5,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import type { Finding } from './model'
 import { elementGone, present, useHover, useOv, visibleFindings } from './store'
 import { isOverlayNode } from './dom'
-import { C, EASE_OUT, FRAME, M, MONO, PIN_SHADOW, R, SLOW, Z, nodeColor, onMark, pageW, reduced } from './tokens'
-import { Balloon, restFor } from './balloon'
+import { C, EASE_OUT, FRAME, M, PIN_SHADOW, R, SLOW, Z, nodeColor, onMark, pageW, reduced } from './tokens'
+import { Balloon, PIN_CAST, PIN_EDGE, PIN_WASH, pinTurn, restFor, turnOf } from './balloon'
 import { look, queue, queued, unqueue, watch } from './turns'
 import { I, dur, enterLeave, input, tween } from './ui'
 import { FindingCard } from './FindingCard'
@@ -26,7 +26,7 @@ interface Placed {
   floating?: boolean
 }
 
-/** Pin to pin: 22 plus its 1.5px edge each side, and 3 of air. */
+/** Pin to pin: 22 and its edge, and 5 of air. */
 const STEP = 28
 
 export function usePlacements(findings: Finding[], balloons: boolean) {
@@ -267,7 +267,8 @@ interface MarkProps {
   turned?: [number, number] | null
 }
 
-const RING = `0 0 0 1.5px ${MONO[0]}, ${PIN_SHADOW}`
+/** Its edge, then its shadows. The tinted ones take the pin's colour from `--ov-lit`. */
+const RING = `${PIN_EDGE}, ${PIN_CAST}, ${PIN_SHADOW}`
 
 /** When Balloon mode is turned on or off, the pins in view turn one after another, outwards from the panel you did it in. Off screen: null. */
 function wave(p: Placed): number | null {
@@ -389,7 +390,11 @@ const Dot = memo(function Dot({ p, hue, delay = 0, pulse, active, leaving, onHov
         width: 22,
         height: 22,
         borderRadius: '50%',
-        background: color,
+        '--ov-lit': color,
+        '--ov-turn': pinTurn(color),
+        '--ov-rim': turnOf(color) * 0.7,
+        backgroundColor: color,
+        backgroundImage: PIN_WASH,
         color: onMark(color),
         fontSize: 11, // mark: numeral in the 22px pin
         fontWeight: 500,
@@ -401,9 +406,10 @@ const Dot = memo(function Dot({ p, hue, delay = 0, pulse, active, leaving, onHov
         boxShadow: RING,
         pointerEvents: out ? 'none' : undefined,
         // No glide between places: a pin is where its element is.
-        transition: `background .3s ease, transform .15s ${EASE_OUT}`,
+        // Its light and shadows cross to green with it.
+        transition: `background-color .3s ease, --ov-lit .3s ease, transform .15s ${EASE_OUT}`,
         cursor: 'pointer',
-      }}
+      } as React.CSSProperties}
     >
       {fixed ? I.check(11) : f.n}
       {/* 28px to click, 22px to see. */}

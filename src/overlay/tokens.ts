@@ -95,7 +95,7 @@ export const C = {
   // Apple's system swatches, a set per theme (HUE below). Purple is Apple's Indigo.
   green: 'var(--ov-green)',
   red: 'var(--ov-red)',
-  // Error pins and their dots: deeper than red, so a white numeral reads (4.65:1) and it stands clear of orange.
+  // Error pins and their dots: brighter than red and a little pink, so a dark numeral reads (5.5:1) and it stands clear of orange.
   error: 'var(--ov-error)',
   orange: 'var(--ov-orange)',
   purple: 'var(--ov-purple)',
@@ -118,19 +118,20 @@ export const LINK = { color: C.text, textDecorationLine: 'underline', textDecora
 // colours are the Vivid set (/options/skills, D): high chroma so pins hold up
 // on busy, colourful pages, with hues kept clear of severity's red to yellow.
 // --ov-cast is how light a balloon's coloured shadow is: on the dark panel it
-// has to stay a shadow, not a glow.
+// has to stay a shadow, not a glow. --ov-art-X are the pictures' own, deeper
+// than a pin's: they carry no number.
 const HUE = {
-  light: '--ov-cast:.72; --ov-green:#34C759; --ov-red:#FF383C; --ov-error:#E5173A; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-cyan:oklch(0.65 0.16 215); --ov-indigo:oklch(0.55 0.24 275); --ov-magenta:oklch(0.55 0.245 330);',
-  dark: '--ov-cast:.4; --ov-green:#30D158; --ov-red:#FF4245; --ov-error:#E5173A; --ov-orange:#FF9230; --ov-purple:#6D7CFF; --ov-yellow:#FFE16B; --ov-cyan:oklch(0.75 0.15 215); --ov-indigo:oklch(0.66 0.22 275); --ov-magenta:oklch(0.7 0.23 330);',
+  light: '--ov-cast:.72; --ov-green:#34C759; --ov-red:#FF383C; --ov-error:#FF5160; --ov-orange:#FF8D28; --ov-purple:#6155F5; --ov-yellow:#FFD426; --ov-cyan:oklch(0.65 0.16 215); --ov-indigo:oklch(0.69 0.18 275); --ov-magenta:oklch(0.7 0.24 330); --ov-art-indigo:oklch(0.55 0.24 275); --ov-art-magenta:oklch(0.55 0.245 330);',
+  dark: '--ov-cast:.4; --ov-green:#30D158; --ov-red:#FF4245; --ov-error:#FF5160; --ov-orange:#FF9230; --ov-purple:#6D7CFF; --ov-yellow:#FFE16B; --ov-cyan:oklch(0.75 0.15 215); --ov-indigo:oklch(0.69 0.18 275); --ov-magenta:oklch(0.7 0.24 330); --ov-art-indigo:oklch(0.66 0.22 275); --ov-art-magenta:oklch(0.7 0.23 330);',
 }
 // Readable versions of each hue, checked to WCAG AA (4.5:1) on the panel:
-// --ov-on-X is the numeral on a pin or dot of that hue (dark, except on the
-// light theme's Indigo, Vivid indigo and Vivid magenta, where white reads better), and --ov-X-ink is the hue as text, mixed
+// --ov-on-X is the numeral on a pin or dot of that hue (dark on every hue a pin
+// can have, so they read as one set; Apple's Indigo, never a pin, has white in light), and --ov-X-ink is the hue as text, mixed
 // toward the ink only as far as it needs (light yellow most, dark not at all).
-const INK_MIX = { light: { green: 60, red: 75, error: 75, orange: 60, purple: 75, yellow: 45, cyan: 60, indigo: 75, magenta: 75 }, dark: { green: 75, red: 75, error: 55, orange: 75, purple: 75, yellow: 75, cyan: 75, indigo: 75, magenta: 75 } }
+const INK_MIX = { light: { green: 60, red: 75, error: 75, orange: 60, purple: 75, yellow: 45, cyan: 60, indigo: 70, magenta: 75 }, dark: { green: 75, red: 75, error: 55, orange: 75, purple: 75, yellow: 75, cyan: 75, indigo: 75, magenta: 75 } }
 const readable = (t: 'light' | 'dark') =>
   Object.entries(INK_MIX[t])
-    .map(([h, p]) => `--ov-on-${h}:${h === 'error' || (t === 'light' && (h === 'purple' || h === 'indigo' || h === 'magenta')) ? MONO[0] : MONO[900]}; --ov-${h}-ink:color-mix(in srgb, var(--ov-${h}) ${p}%, ${t === 'light' ? MONO[900] : MONO[0]});`)
+    .map(([h, p]) => `--ov-on-${h}:${t === 'light' && h === 'purple' ? MONO[0] : MONO[900]}; --ov-${h}-ink:color-mix(in srgb, var(--ov-${h}) ${p}%, ${t === 'light' ? MONO[900] : MONO[0]});`)
     .join(' ')
 HUE.light += readable('light')
 HUE.dark += readable('dark')
@@ -157,7 +158,7 @@ const LAYERS = {
 /** One step of the scale in the mono ink, with or without the edge. */
 export const smooth = (size: keyof typeof LAYERS, edge = true) =>
   LAYERS[size].map(([y, b, sp, a]) => `0 ${y}px ${b}px ${sp}px ${tint(MONO[900], a)}`).join(',') + (edge ? ',0 0 0 1px var(--ov-edge)' : '')
-/** Round pins sit on the page itself: the white ring carries the edge, the scale's sm step the lift. */
+/** Round pins sit on the page itself: their own rim carries the edge, the scale's sm step the lift. */
 export const PIN_SHADOW = smooth('sm', false)
 const ELEVATION = `
   --ov-shadow:${smooth('xl')};
