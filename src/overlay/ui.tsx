@@ -431,14 +431,15 @@ const MORPH = { out: 140, in: 200, width: 260, ease: 'cubic-bezier(0.25, 0.46, 0
  * label goes up and out through a little blur and the new one rises in after
  * it. A waiting label ("Connecting…", "Fixing…") gets a turning ring in front.
  * `lead` is an icon in front of the label (Copied's check), part of the same
- * change. Until it settles the button doesn't press in and ignores clicks.
+ * change. `hue` washes the words from that colour, and comes and goes with
+ * them. Until it settles the button doesn't press in and ignores clicks.
  */
-export function Hold({ children, lead }: { children: string; lead?: ReactNode }) {
+export function Hold({ children, lead, hue }: { children: string; lead?: ReactNode; hue?: string }) {
   const box = useRef<HTMLSpanElement>(null)
   const ruler = useRef<HTMLSpanElement>(null)
   const face = useRef<HTMLSpanElement>(null)
   // What's on the button now; it only changes once the old label has gone.
-  const [shown, setShown] = useState({ label: children, lead })
+  const [shown, setShown] = useState({ label: children, lead, hue })
   const key = children + (lead ? ' +' : '')
   const was = useRef(key)
   const busy = useRef(false)
@@ -492,7 +493,7 @@ export function Hold({ children, lead }: { children: string; lead?: ReactNode })
     )
     out.onfinish = () => {
       entering.current = true
-      setShown({ label: children, lead })
+      setShown({ label: children, lead, hue })
     }
     return () => {
       out.onfinish = null
@@ -500,7 +501,7 @@ export function Hold({ children, lead }: { children: string; lead?: ReactNode })
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   // Same label, a newer icon: no change to play.
   useEffect(() => {
-    if (!busy.current && shown.label === children && shown.lead !== lead) setShown({ label: children, lead })
+    if (!busy.current && shown.label === children && shown.lead !== lead) setShown({ label: children, lead, hue })
   }, [lead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
@@ -518,10 +519,10 @@ export function Hold({ children, lead }: { children: string; lead?: ReactNode })
     }
   }, [shown])
 
-  const say = (label: string, icon: ReactNode) => (
+  const say = (label: string, icon: ReactNode, tint?: string) => (
     <>
       {label.endsWith('…') ? <Ring /> : icon}
-      <span>{label}</span>
+      <span style={tint ? wash(tint, C.text2) : undefined}>{label}</span>
     </>
   )
   const row: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }
@@ -534,7 +535,7 @@ export function Hold({ children, lead }: { children: string; lead?: ReactNode })
         {say(children, lead)}
       </span>
       <span ref={face} aria-live="polite" style={{ ...row, position: 'absolute', inset: 0, justifyContent: 'center', textDecoration: 'inherit' }}>
-        {say(shown.label, shown.lead)}
+        {say(shown.label, shown.lead, shown.hue)}
       </span>
     </span>
   )

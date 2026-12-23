@@ -288,7 +288,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={fixing || fixed || connecting}
             style={{ justifyContent: 'center', opacity: fixed || fixing || connecting ? 1 : undefined, color: fixed ? C.text2 : undefined }}>
             {/* As wide as what it says: it slides to each new width, and Reply moves with it. */}
-            <Hold lead={fixed ? <span style={{ display: 'flex', color: C.green }}>{I.check(14)}</span> : undefined}>
+            <Hold hue={fixed ? C.green : undefined}>
               {fixed ? 'Fixed' : offer ? (connecting ? 'Connecting…' : 'Connect to fix') : fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
             </Hold>
           </Btn>
