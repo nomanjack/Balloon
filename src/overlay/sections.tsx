@@ -1551,6 +1551,12 @@ export function SkillDetail({ id }: { id: string }) {
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 
+const PINS_HINT = {
+  all: 'Every finding gets a pin',
+  errors: 'Suggestions only show in Findings',
+  off: 'No pins, everything stays in Findings',
+}
+
 export function SettingsSection() {
   const { s, d, connect } = useOv()
   // Connected for real: the agent that started Overlay. Only it can end the session.
@@ -1583,12 +1589,13 @@ export function SettingsSection() {
         <Switch label="Ask before running" on={s.settings.askRun} onChange={(v) => d({ type: 'settings', patch: { askRun: v } })} />
       </Row>
       <GroupLabel>Balloon</GroupLabel>
-      <Row first>
-        <div style={{ minWidth: 0 }}>
+      {/* Tabs under the text, so the line that says what the picked one does has the full width. */}
+      <Row first style={{ flexDirection: 'column', alignItems: 'flex-start', gap: SP.item }}>
+        <div>
           Pins on the page
-          <Sub>{s.settings.livePins === 'all' ? 'Every open finding' : s.settings.livePins === 'errors' ? 'Errors and warnings' : 'Only in this panel'}</Sub>
+          <Sub>{PINS_HINT[s.settings.livePins]}</Sub>
         </div>
-        <Seg label="Pins on the page" value={s.settings.livePins} onChange={(v) => d({ type: 'settings', patch: { livePins: v } })} options={[['all', 'All'], ['errors', 'Issues'], ['off', 'None']]} />
+        <Seg label="Pins on the page" value={s.settings.livePins} onChange={(v) => d({ type: 'settings', patch: { livePins: v } })} options={[['all', 'All'], ['errors', 'Errors and warnings'], ['off', 'None']]} />
       </Row>
       <Row>
         <span>Balloon mode</span>

@@ -353,6 +353,8 @@ export const GLOBAL_CSS = `
 /* A checkbox row is clickable edge to edge, like the highlight says. */
 [data-row] > label { align-self: stretch; margin: -8px; padding: 8px; }
 [data-overlay-root] [data-half]:focus-visible { outline-offset: -2px; }
+/* Fills the gap between a tab and its track, so it stays inside. */
+[data-overlay-root] [data-seg]:focus-visible { outline-offset: 0; }
 [data-overlay-pin] > [data-hit-pin] { position: absolute; inset: -3px; border-radius: 50%; }
 [data-half] { transition: background .12s ease; }
 [data-split] > [data-divider] { transition: opacity .12s ease; }

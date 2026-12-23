@@ -2,7 +2,7 @@
 import { Component, createRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOv, unseenCount, type Section } from './store'
-import { C, DRAWER, EASE_OUT, EIO, M, N, NOTCH_H, PANEL_GAP, PANEL_W, PRESS, R, RAIL_W, SLOW, SP, T, TAB, TIP_SHADOW, Z, canExpand, fit, reduced } from './tokens'
+import { C, DRAWER, EASE_OUT, FRAME, EIO, M, N, NOTCH_H, PANEL_GAP, PANEL_W, PRESS, R, RAIL_W, SLOW, SP, T, TAB, TIP_SHADOW, Z, canExpand, fit, reduced } from './tokens'
 import { I, enterLeave, forgetPages, input, tween } from './ui'
 import { ConfirmSection, FindingsSection, RegistrySection, SettingsSection, SetupSection, ShortcutsSection, SkillDetail, SkillsSection, RegistryDetail } from './sections'
 import { ovQuery } from './host'
@@ -329,7 +329,8 @@ const Content = memo(function Content({ maxH, minH, onHeight }: { maxH: number; 
       // A row or folder is folding its own height: the housing follows it frame by frame.
       if (from && tween.n > 0) return onHeight(h, 'follow')
       // From the keyboard the page swapped outright: the housing is there at once too.
-      if (input.key) return onHeight(h, 'follow')
+      // A review frame holds its state still, however late a search answers.
+      if (input.key || FRAME) return onHeight(h, 'follow')
       // The first height is the page's; later ones are its own content growing.
       onHeight(h, !from ? (resizedRef.current ? 'size' : 'page') : 'grow')
       if (!from || reduced()) return
@@ -538,7 +539,7 @@ const Rail = memo(function Rail({ onHeight }: { onHeight: (h: number) => void })
     <button
       key={opts.id}
       data-rail
-      data-glass={opts.active ? '' : undefined}
+      data-glass={opts.active ? 'track' : undefined}
       aria-label={opts.label}
       aria-current={opts.active ? 'page' : undefined}
       onClick={opts.onClick}
