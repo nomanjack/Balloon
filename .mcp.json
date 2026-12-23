@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "overlay": {
+    "balloon": {
       "command": "node",
-      "args": ["server/overlay-server.mjs"]
+      "args": ["server/balloon-server.mjs"]
     }
   }
 }

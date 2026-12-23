@@ -1,4 +1,4 @@
-// The page's side of the Overlay server (server/overlay-server.mjs): your
+// The page's side of the Balloon server (server/balloon-server.mjs): your
 // agent starts that server, and the page talks to it on this machine only.
 // When it doesn't answer, Overlay runs on the prototype's mocked agent.
 import type { Finding, Severity, Skill, SkillMode } from './model'
@@ -6,7 +6,7 @@ import { isOverlayNode, selectorFor } from './dom'
 import { promptFor } from './FindingCard'
 import { rangeLabel } from './host'
 
-const PORT = Number(process.env.NEXT_PUBLIC_OVERLAY_PORT ?? 4848)
+const PORT = Number(process.env.NEXT_PUBLIC_BALLOON_PORT ?? process.env.NEXT_PUBLIC_OVERLAY_PORT ?? 4848)
 export const ENDPOINT = `http://127.0.0.1:${PORT}`
 
 export interface LinkItem {

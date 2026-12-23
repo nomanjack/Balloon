@@ -58,7 +58,7 @@ export default function MotionPage() {
       <style>{themeCSS(theme) + GLOBAL_CSS + PAGE_CSS}</style>
       <header style={{ position: 'sticky', top: 0, zIndex: 10, margin: '0 -24px 8px', padding: '14px 24px', background: C.panel, boxShadow: `0 1px 0 ${C.hairline}`, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
         <div style={{ marginRight: 'auto', minWidth: 220 }}>
-          <div>Overlay motion</div>
+          <div>Balloon motion</div>
           <div style={{ color: C.text2 }}>
             {SPECS.length} motions, five ways each. A is how it was; the one marked Ships is in the overlay now. E is Emil Kowalski’s way. Click a stage to play it, again to reverse.
           </div>

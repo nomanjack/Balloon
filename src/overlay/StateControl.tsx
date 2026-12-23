@@ -51,13 +51,13 @@ export function StateControl() {
   const [open, setOpenRaw] = useState(false)
   useEffect(() => {
     try {
-      setOpenRaw(localStorage.getItem('overlay.state-control') === 'open')
+      setOpenRaw(localStorage.getItem('balloon.state-control') === 'open')
     } catch {}
   }, [])
   const setOpen = (v: boolean) => {
     setOpenRaw(v)
     try {
-      localStorage.setItem('overlay.state-control', v ? 'open' : 'closed')
+      localStorage.setItem('balloon.state-control', v ? 'open' : 'closed')
     } catch {}
   }
 
@@ -149,7 +149,7 @@ export function StateControl() {
 
           <Group title="Panel">
             <J name="Findings" onClick={() => jump('Panel · Findings', { open: true, section: 'findings' }, ensureFindings)} />
-            <J name="All clear" onClick={() => jump('All clear', { open: true, section: 'findings' }, () => setProto({ findings: 0 }))} />
+            <J name="No issues" onClick={() => jump('No issues', { open: true, section: 'findings' }, () => setProto({ findings: 0 }))} />
             <J name="Running" onClick={() => jump('Panel · Running', { open: true, section: 'findings', agent: true }, runLast)} />
             <J
               name="No agent"

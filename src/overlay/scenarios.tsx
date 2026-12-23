@@ -94,7 +94,7 @@ const popup = async (x: Kit, then?: (id: string) => void) => {
 
 export const SCENARIOS: Scenario[] = [
   // ── Notch ──
-  { id: 'notch-clear', group: 'Notch', title: 'All clear', size: 'notch', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastRunAt: Date.now() - 60_000 } }) } },
+  { id: 'notch-clear', group: 'Notch', title: 'No open issues', size: 'notch', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastRunAt: Date.now() - 60_000 } }) } },
   { id: 'notch-idle', group: 'Notch', title: 'Nothing run yet', size: 'notch', run: (x) => x.proto({ findings: 0 }) },
   { id: 'notch-findings', group: 'Notch', title: 'Findings (handle cycles)', size: 'notch', run: (x) => findings(x) },
   { id: 'notch-running', group: 'Notch', title: 'Running a skill', size: 'notch', run: running },
@@ -108,13 +108,17 @@ export const SCENARIOS: Scenario[] = [
   { id: 'findings', group: 'Findings', title: 'Findings', size: 'panel', run: (x) => { findings(x); x.api.d({ type: 'jump', scenario: 'f', patch: { lastSkillId: x.skill(1) } }); x.open('findings') } },
   { id: 'findings-first', group: 'Findings', title: 'Before any skill has run', size: 'panel', run: (x) => { findings(x); x.open('findings') } },
   { id: 'findings-many', group: 'Findings', title: '60 findings', size: 'panel', run: (x) => { findings(x, 60); x.open('findings') } },
-  { id: 'findings-clear', group: 'Findings', title: 'All clear', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastSkillId: x.skill(1), lastRunAt: Date.now() - 60_000 } }); x.open('findings') } },
+  { id: 'findings-clear', group: 'Findings', title: 'No open issues', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'jump', scenario: 'c', patch: { lastSkillId: x.skill(1), lastRunAt: Date.now() - 60_000 } }); x.open('findings') } },
   { id: 'findings-empty', group: 'Findings', title: 'Nothing run yet', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.open('findings') } },
   { id: 'findings-empty-noagent', group: 'Findings', title: 'Nothing run yet, no agent', size: 'panel', run: (x) => { x.proto({ findings: 0 }); x.api.d({ type: 'agent', on: false }); x.open('findings') } },
   { id: 'findings-noskills', group: 'Findings', title: 'Nothing run yet, no skills installed', size: 'panel', run: (x) => { x.proto({ findings: 0, skills: 0 }); x.open('findings') } },
   { id: 'findings-running', group: 'Findings', title: 'Running', size: 'panel', run: async (x) => { await running(x); x.open('findings') } },
   { id: 'findings-running-empty', group: 'Findings', title: 'Running, nothing found yet', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'runStart', label: 'emil-design-eng', skillIds: [x.skill(1)] }); x.open('findings') } },
   { id: 'findings-failed-empty', group: 'Findings', title: 'Run failed, nothing found', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.open('findings'); x.api.d({ type: 'runStart', label: 'emil-design-eng', skillIds: [x.skill(1)] }); x.api.d({ type: 'runStep', index: 0, status: 'failed' }); x.api.d({ type: 'runEnd' }) } },
+  { id: 'findings-queued-empty', group: 'Findings', title: 'Run waiting for your agent, nothing found yet', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'link', link: { agent: 'claude-code' } }); x.api.d({ type: 'runStart', label: 'emil-design-eng', skillIds: [x.skill(1)] }); x.api.d({ type: 'runStep', index: 0, status: 'queued' }); x.open('findings') } },
+  { id: 'findings-stopped-empty', group: 'Findings', title: 'Run stopped, nothing found', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'runStart', label: 'emil-design-eng', skillIds: [x.skill(1)] }); x.api.d({ type: 'runEnd', stopped: 'you' }); x.open('findings') } },
+  { id: 'findings-lost-empty', group: 'Findings', title: 'Agent drops mid-run, nothing found', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'runStart', label: 'emil-design-eng', skillIds: [x.skill(1)] }); x.api.d({ type: 'agent', on: false }); x.open('findings') } },
+  { id: 'findings-connect-failed-empty', group: 'Findings', title: 'Connecting fails, nothing found', size: 'panel', run: async (x) => { x.proto({ findings: 0 }); await x.wait(50); x.api.d({ type: 'agent', on: false }); x.api.d({ type: 'connectFailed', reason: 'Claude Code isn’t running' }); x.open('findings') } },
   { id: 'findings-failed', group: 'Findings', title: 'Run failed', size: 'panel', run: (x) => failed(x, true) },
   { id: 'findings-noagent', group: 'Findings', title: 'No agent', size: 'panel', run: async (x) => { findings(x); await x.wait(50); noAgent(x); x.open('findings') } },
   { id: 'findings-pending', group: 'Findings', title: 'No agent, run waiting', size: 'panel', run: async (x) => { findings(x); await x.wait(50); noAgent(x); x.api.d({ type: 'pending', run: { label: 'emil-design-eng', skillIds: [x.skill(1)] } }); x.open('findings') } },

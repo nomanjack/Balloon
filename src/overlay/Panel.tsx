@@ -37,10 +37,10 @@ export function Panel() {
     window.addEventListener('resize', on)
     return () => window.removeEventListener('resize', on)
   }, [])
-  const maxH = Math.floor(Math.min(cap, vh * 0.6))
+  const limit = Math.floor(Math.min(cap, vh * 0.6))
   // Never shorter than this, so a short page (an empty search, a confirm)
-  // doesn't look cramped. Short windows still win: never taller than maxH.
-  const minH = Math.min(MIN_H, maxH)
+  // doesn't look cramped. Short windows still win: never taller than the limit.
+  const minH = Math.min(MIN_H, limit)
   const [contentH, setContentH] = useState(0)
   const [railH, setRailH] = useState(0)
   const [curve, setCurve] = useState<Move>('page')
@@ -90,6 +90,19 @@ export function Panel() {
   const [mounted, setMounted] = useState(s.open)
   // Held through the close, so the panel doesn't shrink while it fades out.
   if (!s.open && !mounted) floor.current = 0
+  // Findings landing one by one don't grow the panel: from a run's start it
+  // keeps the height it had, and the list scrolls inside, until you leave the
+  // tab, close it or make it bigger. It's held once the tab has its own height.
+  const onFindings = s.open && s.section === 'findings' && !s.sub && !expanded
+  const [atRest, setAtRest] = useState(false)
+  useEffect(() => {
+    if (!onFindings) return setAtRest(false)
+    const t = setTimeout(() => setAtRest(true), 400 * SLOW)
+    return () => clearTimeout(t)
+  }, [onFindings])
+  const held = useRef(false)
+  held.current = onFindings && atRest && (held.current || !!s.run)
+  const maxH = held.current ? Math.min(limit, Math.max(minH, floor.current)) : limit
   const height = Math.min(maxH, Math.max(contentH, railH, minH, floor.current))
   if (s.open) floor.current = height
   live.current = { maxH, minH, railH, open: s.open }
@@ -198,7 +211,7 @@ export function Panel() {
       data-overlay="panel"
       role="dialog"
       aria-modal={false}
-      aria-label="Overlay panel"
+      aria-label="Balloon panel"
       style={{
         position: 'fixed',
         zIndex: Z + 1,

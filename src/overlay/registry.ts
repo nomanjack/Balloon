@@ -74,7 +74,7 @@ export function peek(q: string): RegistrySkill[] | null {
 // first key, before skills.sh does. skills.sh's own answer replaces it when it
 // lands.
 
-const IDX_KEY = 'overlay.skillsIndex'
+const IDX_KEY = 'balloon.skillsIndex'
 const IDX_TTL = 6 * 60 * 60_000
 const SOURCE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/

@@ -40,7 +40,7 @@ export default function ReviewPage() {
     <div style={{ minHeight: '100vh', background: dark ? '#0f0f10' : '#F7F7F7', color: ink, padding: '24px 32px 160px', fontSize: 13, lineHeight: '18px', fontWeight: 500 }}>
       <header style={{ position: 'sticky', top: 0, zIndex: 10, margin: '-24px -32px 24px', padding: '16px 32px', background: dark ? 'rgba(15,15,16,.9)' : 'rgba(247,247,247,.9)', backdropFilter: 'blur(12px)', borderBottom: `1px solid ${line}`, display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
         <div style={{ marginRight: 'auto' }}>
-          <div>Overlay states</div>
+          <div>Balloon states</div>
           <div style={{ color: mute }}>
             {built} states{SCENARIOS.length > built ? ` · ${SCENARIOS.length - built} not built yet` : ''} · comment with the Agentation toolbar, bottom right
           </div>
