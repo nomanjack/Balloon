@@ -5,7 +5,7 @@ import type { Finding } from './model'
 import { elementGone, useOv } from './store'
 import { CHECK } from './check'
 import { C, EASE_OUT, LINK, R, SP, T, nodeColor, SLOW, reduced } from './tokens'
-import { Btn, Fold, Hold, I, MidEllipsis, Status, input as via, useScrollFade, wash } from './ui'
+import { Btn, Fold, Hold, I, MidEllipsis, Settle, Status, input as via, useScrollFade, wash } from './ui'
 import { rangeLabel, sameLayout, windowWidth } from './host'
 
 export function promptFor(f: Finding) {
@@ -185,6 +185,8 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
         <div style={{ display: 'flex', flexDirection: 'column', gap: SP.item, paddingTop: SP.block, borderTop: `1px solid ${C.hairline}` }}>
           {/* In the popup the messages scroll inside it, so the reply field and
               Send never fall below the window or behind the notch. */}
+          {/* A message or the typing bubble arriving glides the card to its new height instead of jumping. */}
+          <Settle on={`${f.thread.length}|${typing}`}>
           <ThreadBox on={!detail} newest={`${f.thread.length}|${typing}`}>
           {f.thread.map((m, i) => (
             // 28px for one line, rounded like the field and buttons under it.
@@ -194,6 +196,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           ))}
           {typing && <Typing />}
           </ThreadBox>
+          </Settle>
           {!s.agent && <span style={{ ...T.meta, color: C.text3 }}>Replies send once an agent connects.</span>}
           {f.replyFailed && lastYours && (
             <span style={{ ...T.meta, color: C.text2 }}>

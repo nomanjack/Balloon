@@ -294,14 +294,15 @@ export function BackTitle({ onBack, children }: { onBack: () => void; children: 
  */
 export function Settle({ on, children }: { on: unknown; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
-  const was = useRef(0)
+  // Unmeasured until it first lays out; after that it glides from any height, nothing included.
+  const was = useRef<number | null>(null)
   useLayoutEffect(() => {
     const el = ref.current!
     el.style.height = ''
     const to = el.offsetHeight
     const from = was.current
     was.current = to
-    if (!from || Math.abs(from - to) < 1 || reduced() || input.key) return
+    if (from === null || Math.abs(from - to) < 1 || reduced() || input.key) return
     el.style.height = `${from}px`
     void el.offsetHeight
     el.style.transition = `height ${dur(200)}ms ${EASE_OUT}`
