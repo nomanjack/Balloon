@@ -284,8 +284,9 @@ const Content = memo(function Content({ maxH, minH, onHeight }: { maxH: number; 
   // from a little to the right (12%) through 2px of blur, 280ms on the ease-out,
   // and back reverses it, while the old page drifts 8% the other way and fades
   // in 200ms. Short distances: a whole panel's width on an ease-out crosses most
-  // of the way in the first frames and reads as a jump. Switching sections is a quick 120ms
-  // fade through 2px of blur with nothing leaving. A size change cross-fades
+  // of the way in the first frames and reads as a jump. Switching sections cross-fades:
+  // the old page fades out as the new one fades in, 120ms each through 2px of blur, so
+  // the panel is never empty for a frame. A size change cross-fades
   // the two layouts through 2px of blur (out 120ms, in 200ms) while the
   // housing eases to its new size. From the keyboard, nothing animates.
   // The outgoing page is a frozen DOM copy (PageSwap), not a second render: a
@@ -394,7 +395,7 @@ class PageSwap extends Component<{ k: string; dir: number; mode: SwapMode; page:
     const running = !!old?.getAnimations().some((a) => a.playState === 'running')
     const prevCopy = old ? { look: look(old), running } : null
     const was = look(el)
-    if (mode !== 'push' && mode !== 'blur') return { copy: null, tops: [], h: 0, w: 0, was, prev: prevCopy }
+    if (mode === 'none') return { copy: null, tops: [], h: 0, w: 0, was, prev: prevCopy }
     const copy = el.cloneNode(true) as HTMLElement
     const tops = [...el.querySelectorAll('*')].map((e) => e.scrollTop)
     return { copy, tops, h: el.offsetHeight, w: el.offsetWidth, was, prev: prevCopy }
