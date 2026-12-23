@@ -219,7 +219,8 @@ export function Btn({
         gap: 6,
         whiteSpace: 'nowrap',
         opacity: disabled ? 0.4 : 1,
-        transition: `background .15s ease, color .15s ease, ${PRESS}`,
+        // Opacity too: a button that goes busy or out of reach dims, it doesn't blink.
+        transition: `background .15s ease, color .15s ease, opacity .15s ease, ${PRESS}`,
         // Skip undefined overrides so they don't wipe the kind's colours.
         ...clean(style),
       }}
@@ -284,6 +285,36 @@ export function BackTitle({ onBack, children }: { onBack: () => void; children: 
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, maxWidth: '100%' }}>{children}</div>
     </div>
   )
+}
+
+/**
+ * A block whose content is swapped for something of another height (a skeleton
+ * for what it stood in for): it glides between the two heights, so what's under
+ * it moves instead of jumping. `on` names the content.
+ */
+export function Settle({ on, children }: { on: unknown; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const was = useRef(0)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    el.style.height = ''
+    const to = el.offsetHeight
+    const from = was.current
+    was.current = to
+    if (!from || Math.abs(from - to) < 1 || reduced() || input.key) return
+    el.style.height = `${from}px`
+    void el.offsetHeight
+    el.style.transition = `height ${dur(200)}ms ${EASE_OUT}`
+    el.style.height = `${to}px`
+    const done = () => {
+      el.style.height = ''
+      el.style.transition = ''
+    }
+    el.addEventListener('transitionend', done, { once: true })
+    return () => el.removeEventListener('transitionend', done)
+  }, [on])
+  // flow-root: the content's own margins count in the height; clipped so it can't spill while it glides.
+  return <div ref={ref} style={{ display: 'flow-root', overflow: 'clip' }}>{children}</div>
 }
 
 /** One line about the page, right under its title. */

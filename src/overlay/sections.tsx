@@ -5,7 +5,7 @@ import type { Ask } from './store'
 import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings, looked } from './store'
 import { SEARCHED_FOLDERS } from '../../mock/skills'
 import { C, EASE_OUT, EIO, EXPAND_ON, FRAME, LINK, M, MONO, PRESS, R, SEV_COLOR, SKILL_HUE, SLOW, SP, T, TAB, inkOf, nodeColor, reduced } from './tokens'
-import { BackTitle, Btn, CopyLink, Desc, GroupLabel, Header, Hold, I, Kbd, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
+import { BackTitle, Btn, CopyLink, Desc, Settle, GroupLabel, Header, Hold, I, Kbd, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
 import { Illustration, type SceneId } from './Illustration'
 import { FindingCard, promptFor } from './FindingCard'
 import { ovQuery } from './host'
@@ -138,6 +138,10 @@ function RunButton() {
 export function ConfirmSection({ ask }: { ask: Ask }) {
   const { s, d, runSkill, fixAll, connect } = useOv()
   const cancel = () => d({ type: 'cancelAsk' })
+  // Once answered it goes, and says what it said while it fades: the fixes it
+  // started mustn't turn "Fix 3" into a greyed "Fix 0" on its way out.
+  const said = useRef<{ title: string; note: string; warn: boolean; verb: ReactNode; blocked: boolean } | null>(null)
+  const answered = useRef(false)
   let title = ''
   let note = ''
   let warn = false
@@ -171,10 +175,13 @@ export function ConfirmSection({ ask }: { ask: Ask }) {
     verb = `Fix ${open.length}`
     blocked = open.length === 0 || !s.agent
     go = () => {
+      answered.current = true
       cancel()
       fixAll()
     }
   }
+  if (answered.current && said.current) ({ title, note, warn, verb, blocked } = said.current)
+  else said.current = { title, note, warn, verb, blocked }
   return (
     <Body
       footer={
@@ -1075,17 +1082,21 @@ export function RegistryDetail({ k }: { k: RegistrySkill }) {
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.name}</span>
         </BackTitle>
       </Header>
+      <Settle on={!!info}>
       {!info ? (
         <div style={{ marginTop: -SP.item, marginBottom: SP.part - SP.item }}>
           <Skeleton w1={240} w2={160} />
         </div>
       ) : got?.description ? (
-        <Desc>{got.description}</Desc>
+        <div style={{ animation: input.key ? undefined : `ov-section-in 150ms ${EASE_OUT} both` }}>
+          <Desc>{got.description}</Desc>
+        </div>
       ) : (
         <Desc>
           <Status color={C.orange} ink={C.text2}>Couldn’t load what it does.</Status>
         </Desc>
       )}
+      </Settle>
       <Row first>
         <span>Installs</span>
         <span style={{ ...T.meta, color: C.text2, ...TAB }}>{formatInstalls(k.installs)}</span>
@@ -1575,7 +1586,7 @@ export function SettingsSection() {
       <Row first>
         <div style={{ minWidth: 0 }}>
           Pins on the page
-          <Sub>{s.settings.livePins === 'all' ? 'Every open finding' : s.settings.livePins === 'errors' ? 'Errors and warnings, no suggestions' : 'None. Findings stay in this panel'}</Sub>
+          <Sub>{s.settings.livePins === 'all' ? 'Every open finding' : s.settings.livePins === 'errors' ? 'Errors and warnings' : 'Only in this panel'}</Sub>
         </div>
         <Seg label="Pins on the page" value={s.settings.livePins} onChange={(v) => d({ type: 'settings', patch: { livePins: v } })} options={[['all', 'All'], ['errors', 'Issues'], ['off', 'None']]} />
       </Row>

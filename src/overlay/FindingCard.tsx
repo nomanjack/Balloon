@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Finding } from './model'
 import { elementGone, useOv } from './store'
 import { CHECK } from './check'
-import { C, EASE_OUT, LINK, R, SP, T, nodeColor, SLOW } from './tokens'
+import { C, EASE_OUT, LINK, R, SP, T, nodeColor, SLOW, reduced } from './tokens'
 import { Btn, Fold, Hold, I, MidEllipsis, Status, input as via, useScrollFade, wash } from './ui'
 import { rangeLabel, sameLayout, windowWidth } from './host'
 
@@ -189,7 +189,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           {f.thread.map((m, i) => (
             // 28px for one line, rounded like the field and buttons under it.
             <div key={i} style={{ ...BUBBLE, alignSelf: m.from === 'you' ? 'flex-end' : 'flex-start', background: m.from === 'you' ? C.primary : C.fill, color: m.from === 'you' ? C.onPrimary : C.text, animation: i >= firstLen && !grown.current.has(i) ? 'ov-row-in .2s ease' : undefined }}>
-              {grown.current.has(i) ? <span style={{ animation: `ov-section-in 150ms ${EASE_OUT} both` }}>{m.text}</span> : m.text}
+              {grown.current.has(i) ? <Grow><span style={{ animation: `ov-section-in 150ms ${EASE_OUT} both` }}>{m.text}</span></Grow> : m.text}
             </div>
           ))}
           {typing && <Typing />}
@@ -392,6 +392,33 @@ function ThreadBox({ on, newest, children }: { on: boolean; newest: string; chil
 
 /** A message bubble: one line is 28px, like the field and buttons under it. */
 const BUBBLE = { maxWidth: '85%', padding: '5px 12px', borderRadius: R.chip, ...T.control, lineHeight: '18px' } as const
+
+/**
+ * The answer's words, opening from the typing bubble's one line to all of
+ * theirs: what's under the thread glides down instead of jumping.
+ */
+function Grow({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || reduced()) return
+    const to = el.offsetHeight
+    if (to <= 18) return
+    el.style.height = '18px'
+    el.style.overflow = 'hidden'
+    void el.offsetHeight
+    el.style.transition = `height 200ms ${EASE_OUT}`
+    el.style.height = `${to}px`
+    const done = () => {
+      el.style.height = ''
+      el.style.overflow = ''
+      el.style.transition = ''
+    }
+    el.addEventListener('transitionend', done, { once: true })
+    return () => el.removeEventListener('transitionend', done)
+  }, [])
+  return <span ref={ref} style={{ display: 'block' }}>{children}</span>
+}
 
 /** Three dots in the agent's bubble while its reply is on the way. */
 function Typing() {

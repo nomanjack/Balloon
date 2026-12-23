@@ -280,9 +280,11 @@ const Content = memo(function Content({ maxH, minH, onHeight }: { maxH: number; 
     return <SettingsSection />
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Page motion. A drill-in (skill, shortcuts, confirm) pushes the new page
-  // across from the right and back reverses it, 300ms on the ease-out, while
-  // the old page drifts 30% the other way. Switching sections is a quick 120ms
+  // Page motion. A drill-in (skill, shortcuts, confirm) brings the new page in
+  // from a little to the right (12%) through 2px of blur, 280ms on the ease-out,
+  // and back reverses it, while the old page drifts 8% the other way and fades
+  // in 200ms. Short distances: a whole panel's width on an ease-out crosses most
+  // of the way in the first frames and reads as a jump. Switching sections is a quick 120ms
   // fade through 2px of blur with nothing leaving. A size change cross-fades
   // the two layouts through 2px of blur (out 120ms, in 200ms) while the
   // housing eases to its new size. From the keyboard, nothing animates.
@@ -427,17 +429,17 @@ class PageSwap extends Component<{ k: string; dir: number; mode: SwapMode; page:
       all.forEach((e, i) => {
         if (snap.tops[i]) e.scrollTop = snap.tops[i]
       })
-      const ms = (mode === 'push' ? (rm ? 150 : 300) : 120) * SLOW
-      const to = mode === 'push' ? { opacity: '0', transform: T(`translateX(${-dir * 30}%)`), filter: 'blur(0px)' } : { opacity: '0', transform: snap.was.transform, filter: B('blur(2px)') }
+      const ms = (mode === 'push' ? (rm ? 150 : 200) : 120) * SLOW
+      const to = mode === 'push' ? { opacity: '0', transform: T(`translateX(${-dir * 8}%)`), filter: B('blur(2px)') } : { opacity: '0', transform: snap.was.transform, filter: B('blur(2px)') }
       const a = copy.animate([snap.was, to], { duration: ms, easing: EASE_OUT, fill: 'forwards' })
       a.onfinish = () => copy.remove()
     }
-    const ms = (mode === 'push' ? (rm ? 150 : 300) : mode === 'blur' ? (rm ? 150 : 200) : 120) * SLOW
+    const ms = (mode === 'push' ? (rm ? 150 : 280) : mode === 'blur' ? (rm ? 150 : 200) : 120) * SLOW
     const rest = { opacity: '1', transform: 'none', filter: 'blur(0px)' }
     const start =
       turn ??
       (mode === 'push'
-        ? { opacity: '0', transform: T(`translateX(${dir * 100}%)`), filter: 'blur(0px)' }
+        ? { opacity: '0', transform: T(`translateX(${dir * 12}%)`), filter: B('blur(2px)') }
         : // A section mid-fade hands over at the opacity it had reached, so a quick run of clicks never dips.
           { opacity: mode === 'section' && Number(snap.was.opacity) < 1 ? snap.was.opacity : '0', transform: 'none', filter: B('blur(2px)') })
     page.animate([start, rest], { duration: ms, easing: EASE_OUT, fill: 'backwards' })
