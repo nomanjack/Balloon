@@ -3,7 +3,7 @@
 // each. The balloons are the pins' own (balloon.ts), so they blow up, sway and
 // lean from the pointer the same way; what's around them has the same light.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { Balloon, BODY, CAST, DARK, DEEP, FOLDS, GLOW, KNOT, LIP, PLEATS, WRAP, bright, soft, turnOf } from './balloon'
+import { Balloon, BODY, CAST, DARK, DEEP, FOLDS, GLOW, KNOT, LIP, PLEATS, WRAP, bar, bent, bright, print, soft, turnOf } from './balloon'
 import { EASE_OUT, EIO, FRAME, SLOW, reduced } from './tokens'
 import { Leave, input } from './ui'
 
@@ -73,9 +73,10 @@ const SAG = 'M-3.4 -9.2C.2 -10 4.6 -9.1 7.6 -6.7C10.3 -4.4 10.6 -1.2 8.5 1C6.9 2
 /** Printed on, so the lines go round with it and down into the folds. */
 const GLOBE = `<clipPath id="ov-globe"><path d="${BODY}"/></clipPath><g clip-path="url(#ov-globe)" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".75"><path d="M0 -11C-7 -7.2 -7 6 -.9 12"/><path d="M0 -11C7 -7.2 7 6 .9 12"/><path d="M0 -11V12"/><path d="M-12 -2.2Q0 2.6 12 -2.2"/><path d="M-10.6 -7.4Q0 -4 10.6 -7.4"/><path d="M-11.4 3.2Q0 9 11.4 3.2"/></g>`
 /** Something gave, and it can be mended. */
-const PLASTER = `${soft('ov-plaster-b', 0.4)}<g transform="translate(.6 -1) rotate(-28)"><g opacity=".22" transform="translate(.35 .6)" filter="url(#ov-plaster-b)"><rect x="-6.2" y="-2" width="12.4" height="4" rx="2"/><rect x="-2" y="-6.2" width="4" height="12.4" rx="2"/></g>${[90, 0]
-  .map((r) => `<g transform="rotate(${r})"><rect x="-6.2" y="-2" width="12.4" height="4" rx="2" fill="#F9CFA9"/><path d="M-5.99 .9H5.99A2 2 0 0 1 4.2 2H-4.2A2 2 0 0 1 -5.99 .9Z" fill="#D98F5E" fill-opacity=".35"/><g fill="#C97F50" fill-opacity=".55">${[-4.7, -3.5, 3.5, 4.7].map((x) => `<circle cx="${x}" cy="-.6" r=".32"/><circle cx="${x}" cy=".7" r=".32"/>`).join('')}</g></g>`)
-  .join('')}<rect x="-1.9" y="-1.9" width="3.8" height="3.8" rx=".8" fill="#FDE6D0"/></g>`
+const ARM = bar(12.4, 4, 2)
+const PLASTER = `${soft('ov-plaster-b', 0.4)}<g transform="translate(.6 -1)"><g opacity=".22" transform="translate(.35 .6)" filter="url(#ov-plaster-b)"><path d="${bent(ARM, 62)}"/><path d="${bent(ARM, -28)}"/></g>${[62, -28]
+  .map((r) => `<path d="${bent(ARM, r)}" fill="#F9CFA9"/><path d="${bent('M-5.99 .9H5.99C5.7 1.57 5 2 4.2 2H-4.2C-5 2 -5.7 1.57 -5.99 .9Z', r)}" fill="#D98F5E" fill-opacity=".35"/><g fill="#C97F50" fill-opacity=".55">${[-4.7, -3.5, 3.5, 4.7].map((x) => [-0.6, 0.7].map((y) => `<path d="${bent(bar(0.64, 0.64, 0.319), r, [x, y])}"/>`).join('')).join('')}</g>`)
+  .join('')}<path d="${bent(bar(3.8, 3.8, 0.8), -28)}" fill="#FDE6D0"/></g>`
 /** Puffs of air, the pins' own: round, flat, and close ones run into one cloud. Two clouds of three in a breath: which way up the string each goes, how far into the breath it's let go, how big. */
 const PUFFS: [string, number, number][] = [
   ['a', 0, 6.2],
@@ -153,7 +154,7 @@ function Run({ running, waiting, stopped, progress }: SceneProps) {
           {/* The gulps swell the balloon and leave its string alone. */}
           <Idle at={NECK_AT} motion={breathing ? `ov-lung ${BREATH}s linear infinite` : undefined}>
             <Vessel box={box} host={host} g={g} at={[100, 43]} s={s} onPoint={(on) => bal.current?.point(on)}>
-              <rect x={91.5} y={34.5} width={17} height={17} rx={4.6} fill={INK} style={{ opacity: stopped ? 1 : 0, transition: off ? undefined : `opacity 200ms ${EASE_OUT}` }} />
+              <g transform={`translate(100 43) scale(${s})`} style={{ '--ov-lit': PEARL, '--ov-turn': 0, opacity: stopped ? 1 : 0, transition: off ? undefined : `opacity 200ms ${EASE_OUT}` } as CSSProperties} dangerouslySetInnerHTML={{ __html: STOP }} />
             </Vessel>
           </Idle>
         </Idle>
@@ -162,6 +163,8 @@ function Run({ running, waiting, stopped, progress }: SceneProps) {
     </>
   )
 }
+/** Printed on the one that was stopped. */
+const STOP = print('ov-stop', bent(bar(6.2, 6.2, 1.67)), INK)
 /** How full a balloon is before anyone has blown into it. */
 const LIMP = 0.4
 /** And when it was stopped on the way. */

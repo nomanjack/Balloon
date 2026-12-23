@@ -80,6 +80,82 @@ const SCRAPS = [
 export const CHECK = 'M-4.2 .2L-1.4 3L4.3 -3.2'
 const KNOT_Y = 15.3
 
+/** The ball a print is wrapped round: tighter than the balloon, or it wouldn't show this small. Turned down and a touch to the right, away from the light, so its lines bow that way. */
+const BALL = 8
+const YAW = 0.09
+const PITCH = 0.42
+/** Bent, a print covers less: this much bigger, it's the size it was. */
+const WIDER = 1.1
+const onBall = (x: number, y: number): [number, number] => {
+  const far = Math.hypot(x, y) / BALL
+  const k = far ? Math.sin(far) / far / BALL : 1 / BALL
+  const [bx, by, bz] = [x * k, y * k, Math.cos(far)]
+  const z = bz * Math.cos(YAW) - bx * Math.sin(YAW)
+  // Back to where it was meant to be: only the bend is wanted, not the move.
+  return [WIDER * BALL * (bx * Math.cos(YAW) + bz * Math.sin(YAW) - Math.sin(YAW)), WIDER * BALL * (by * Math.cos(PITCH) + z * Math.sin(PITCH) - Math.cos(YAW) * Math.sin(PITCH))]
+}
+/** An outline (absolute M, L, H, V, C and Z) as it lies on the round rubber: straight lines bend too. `turn` rotates it first, in degrees, after `from` has moved it. */
+export const bent = (d: string, turn = 0, from = [0, 0]) => {
+  const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+  const at = (u: number, v: number) => onBall((u + from[0]) * c - (v + from[1]) * s, (u + from[0]) * s + (v + from[1]) * c).map((v) => v.toFixed(2)).join(' ')
+  let [x, y, x0, y0] = [0, 0, 0, 0]
+  const line = (to: number, down: number) => {
+    const p = (k: number) => at(x + (to - x) * k, y + (down - y) * k)
+    const out = `C${p(1 / 3)} ${p(2 / 3)} ${p(1)}`
+    ;[x, y] = [to, down]
+    return out
+  }
+  return d.replace(/([MLHVCZ])([^MLHVCZ]*)/g, (_, op: string, rest: string) => {
+    const n = (rest.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number)
+    if (op === 'Z') return `${line(x0, y0)}Z`
+    if (op === 'H') return line(n[0], y)
+    if (op === 'V') return line(x, n[0])
+    if (op === 'L') return line(n[0], n[1])
+    if (op === 'M') [x0, y0] = n
+    const out = op + [0, 2, 4].filter((i) => i < n.length).map((i) => at(n[i], n[i + 1])).join(' ')
+    ;[x, y] = n.slice(-2)
+    return out
+  })
+}
+/** A bar with round corners, its middle at 0,0. */
+export const bar = (w: number, h: number, r: number) => {
+  const [x, y, k] = [w / 2, h / 2, r * 0.448]
+  return `M${r - x} ${-y}H${x - r}C${x - k} ${-y} ${x} ${k - y} ${x} ${r - y}V${y - r}C${x} ${y - k} ${x - k} ${y} ${x - r} ${y}H${r - x}C${k - x} ${y} ${-x} ${y - k} ${-x} ${y - r}V${r - y}C${-x} ${k - y} ${k - x} ${-y} ${r - x} ${-y}Z`
+}
+/** From one point to another, as thick as `w`, with round ends. */
+const stroke = (x: number, y: number, x1: number, y1: number, w: number) => {
+  const [a, l] = [Math.atan2(y1 - y, x1 - x), Math.hypot(x1 - x, y1 - y)]
+  const [c, s] = [Math.cos(a), Math.sin(a)]
+  const n = (bar(l + w, w, w / 2 - 0.001).match(/[A-Z]|-?[\d.]+(?:e-?\d+)?/g) ?? []) as string[]
+  let [out, px, py, op, i] = ['', 0, 0, '', 0]
+  const put = (u: number, v: number) => `${((x + x1) / 2 + u * c - v * s).toFixed(3)} ${((y + y1) / 2 + u * s + v * c).toFixed(3)} `
+  while (i < n.length) {
+    if (/[A-Z]/.test(n[i])) {
+      op = n[i++]
+      out += op === 'H' || op === 'V' ? 'L' : op
+      continue
+    }
+    if (op === 'H') px = +n[i++]
+    else if (op === 'V') py = +n[i++]
+    else [px, py] = [+n[i++], +n[i++]]
+    out += put(px, py)
+  }
+  return out
+}
+/** What pictures print: the numbers they use, and the check. */
+const PRINTS: Record<string, string> = {
+  1: bent('M.3 3.9V-2.55L-1.75 -1.15V-2.4L.4 -3.9H1.55V3.9Z'),
+  2: bent('M-2.5 3.9V3L.35 .1C1.1 -.67 1.4 -1.17 1.4 -1.8C1.4 -2.5 .83 -2.98 0 -2.98C-.87 -2.98 -1.42 -2.45 -1.42 -1.6H-2.6C-2.6 -3.08 -1.53 -4.02 .05 -4.02C1.58 -4.02 2.64 -3.12 2.64 -1.85C2.64 -.98 2.23 -.3 1.17 .75L-.87 2.8V2.86H2.75V3.9Z'),
+  check: bent(stroke(-4.2, 0.2, -1.4, 3, 1.8) + stroke(-1.4, 3, 4.3, -3.2, 1.8)),
+}
+/** Ink on rubber: thin enough that its grain shows through, lit by the same light as the balloon, and with an edge of its own. Its shades are the balloon's, from `--ov-lit`. */
+export const print = (id: string, d: string, ink: string) => `<defs>
+    <filter id="${id}n" filterUnits="userSpaceOnUse" x="-9" y="-9" width="18" height="18" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="2.1" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 .1"/><feComposite in="SourceGraphic" operator="in"/></filter>
+    <linearGradient id="${id}l" gradientUnits="userSpaceOnUse" x1="-4.6" y1="-4.6" x2="3.6" y2="4.2"><stop stop-color="#fff" stop-opacity=".34"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset=".55" stop-opacity="0" style="stop-color:${DEEP}"/><stop offset="1" stop-opacity=".42" style="stop-color:${DEEP}"/></linearGradient>
+  </defs>
+  <path d="${d}" transform="translate(.13 .17)" fill-opacity=".55" style="fill:${GLOW}"/><path d="${d}" fill-opacity=".72" style="fill:${ink}"/><g filter="url(#${id}n)"><path d="${d}" style="fill:${ink}"/></g><path d="${d}" fill="url(#${id}l)"/>`
+
+
 export interface Look {
   /** Any CSS colour, a variable included. */
   hue: string
@@ -248,7 +324,7 @@ export class Balloon {
     // On someone's page, whatever the panel's theme: it has to hold on light and dark.
     else this.el.style.setProperty('--ov-cast', '.64')
     this.q.green.style.fill = o.picture ? bright(o.green) : o.green
-    this.q.check.style.stroke = o.greenInk
+    this.q.check.style.stroke = o.picture ? '#fff' : o.greenInk
     this.full = this.fullTo = this.size = o.full ?? 1
     // `delay` is already slowed, and so is this clock.
     this.t = -(o.delay ?? 0) / 1000 / (o.slow ?? 1)
@@ -318,6 +394,25 @@ export class Balloon {
     }
     if (art) q.green.insertAdjacentHTML('afterend', art)
     if (patch) q.mark.insertAdjacentHTML('beforeend', patch)
+    else {
+      // Printed, so the light slides over it. The check is uncovered by its own line, drawn wide.
+      q.light.before(q.mark)
+      const id = `ov-print-${ids}`
+      const g = (html: string) => {
+        const e = document.createElementNS(NS, 'g')
+        e.innerHTML = html
+        return e
+      }
+      const { label, ink, greenInk } = this.o
+      if (PRINTS[label]) {
+        q.num.replaceWith((q.num = g(print(`${id}a`, PRINTS[label], ink))))
+      }
+      q.check.setAttribute('d', bent(CHECK))
+      q.check.setAttribute('stroke-width', '4')
+      const mask = g(`<mask id="${id}m" maskUnits="userSpaceOnUse" x="-9" y="-9" width="18" height="18"></mask><g mask="url(#${id}m)">${print(`${id}b`, PRINTS.check, greenInk)}</g>`)
+      mask.firstElementChild!.append(q.check)
+      q.mark.append(mask)
+    }
     if (!check) return
     q.check.setAttribute('stroke-dashoffset', '0')
     // Drawn once the balloon is up.
@@ -329,7 +424,7 @@ export class Balloon {
     this.q.fill.style.fill = this.o.picture ? bright(l.hue) : l.hue
     if (!this.greened) this.light(l.hue)
     this.q.num.style.fill = l.ink
-    this.q.num.textContent = l.label
+    if (this.q.num instanceof SVGTextElement) this.q.num.textContent = l.label
   }
 
   private light(hue: string) {
