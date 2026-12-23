@@ -74,7 +74,7 @@ const SAG = 'M-3.4 -9.2C.2 -10 4.6 -9.1 7.6 -6.7C10.3 -4.4 10.6 -1.2 8.5 1C6.9 2
 const GLOBE = `<clipPath id="ov-globe"><path d="${BODY}"/></clipPath><g clip-path="url(#ov-globe)" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".75"><path d="M0 -11C-7 -7.2 -7 6 -.9 12"/><path d="M0 -11C7 -7.2 7 6 .9 12"/><path d="M0 -11V12"/><path d="M-12 -2.2Q0 2.6 12 -2.2"/><path d="M-10.6 -7.4Q0 -4 10.6 -7.4"/><path d="M-11.4 3.2Q0 9 11.4 3.2"/></g>`
 /** Something gave, and it can be mended. */
 const PLASTER = `${soft('ov-plaster-b', 0.4)}<g transform="translate(.6 -1) rotate(-28)"><g opacity=".22" transform="translate(.35 .6)" filter="url(#ov-plaster-b)"><rect x="-6.2" y="-2" width="12.4" height="4" rx="2"/><rect x="-2" y="-6.2" width="4" height="12.4" rx="2"/></g>${[90, 0]
-  .map((r) => `<g transform="rotate(${r})"><rect x="-6.2" y="-2" width="12.4" height="4" rx="2" fill="#F9CFA9"/><rect x="-6.2" y=".9" width="12.4" height="1.1" rx=".55" fill="#D98F5E" fill-opacity=".35"/><g fill="#C97F50" fill-opacity=".55">${[-4.7, -3.5, 3.5, 4.7].map((x) => `<circle cx="${x}" cy="-.6" r=".32"/><circle cx="${x}" cy=".7" r=".32"/>`).join('')}</g></g>`)
+  .map((r) => `<g transform="rotate(${r})"><rect x="-6.2" y="-2" width="12.4" height="4" rx="2" fill="#F9CFA9"/><path d="M-5.99 .9H5.99A2 2 0 0 1 4.2 2H-4.2A2 2 0 0 1 -5.99 .9Z" fill="#D98F5E" fill-opacity=".35"/><g fill="#C97F50" fill-opacity=".55">${[-4.7, -3.5, 3.5, 4.7].map((x) => `<circle cx="${x}" cy="-.6" r=".32"/><circle cx="${x}" cy=".7" r=".32"/>`).join('')}</g></g>`)
   .join('')}<rect x="-1.9" y="-1.9" width="3.8" height="3.8" rx=".8" fill="#FDE6D0"/></g>`
 /** Puffs of air, the pins' own: round, flat, and close ones run into one cloud. Two clouds of three in a breath: which way up the string each goes, how far into the breath it's let go, how big. */
 const PUFFS: [string, number, number][] = [
@@ -488,15 +488,7 @@ const CAUGHT = 400
 
 /** A piece of your page: a sheet lying under the balloons, so their shadows land on it. */
 function Card() {
-  const box = { x: 48, y: 56, width: 104, height: 60, rx: 11 }
-  return (
-    <>
-      <Soft by={4} opacity={0.1} transform="translate(2 5)"><rect {...box} /></Soft>
-      <Soft by={0.9} opacity={0.12} transform="translate(.4 1)"><rect {...box} /></Soft>
-      <rect {...box} fill="color-mix(in srgb, var(--ov-text) 7%, var(--ov-panel))" />
-      <rect x={48.4} y={56.4} width={103.2} height={59.2} rx={10.6} fill="none" stroke="#fff" strokeOpacity={0.06} strokeWidth={0.8} />
-    </>
-  )
+  return <rect x={48} y={56} width={104} height={60} rx={11} fill="color-mix(in srgb, var(--ov-text) 7%, var(--ov-panel))" />
 }
 
 /** What a skill does, once: a page, then a pin for each thing it finds on it. */
