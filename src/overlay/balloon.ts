@@ -579,7 +579,7 @@ export class Balloon {
   private show(on: boolean) {
     if (this.shown === on) return
     this.shown = on
-    for (const e of [this.o.picture?.mover?.el ?? this.el, ...(this.o.picture?.cords ?? []), this.o.picture?.knob]) if (e) e.style.opacity = on ? '' : '0'
+    for (const e of [this.o.picture?.mover?.el ?? this.el, ...(this.o.picture?.cords ?? []).map((c) => c.parentElement), this.o.picture?.knob]) if (e) e.style.opacity = on ? '' : '0'
   }
   private arrive() {
     this.mode = 'tied'
@@ -857,9 +857,13 @@ export class Balloon {
     if (this.one === on || cords.length < 2) return
     this.one = on
     cords.forEach((c, i) => {
-      if (i) c.style.visibility = on ? 'hidden' : ''
-      else c.style.strokeDasharray = on ? 'none' : ''
+      if (i) c.parentElement!.style.visibility = on ? 'hidden' : ''
+      else for (const e of [...c.parentElement!.children] as SVGPathElement[]) e.style.strokeDasharray = on ? e.dataset.twist ?? 'none' : ''
     })
+  }
+  /** The string, and the twist and the light drawn over it. */
+  private lay(c: SVGPathElement, d: string) {
+    for (const e of c.parentElement!.children) e.setAttribute('d', d)
   }
   private rebase() {
     this.base = { x: this.x, y: this.y, line: this.line() }
@@ -882,9 +886,9 @@ export class Balloon {
     if (!cords) q.cord.setAttribute('d', d)
     else if (awake.has(this)) {
       this.whole(true)
-      cords[0].setAttribute('d', d)
+      this.lay(cords[0], d)
     } else {
-      for (const c of cords) c.setAttribute('d', d)
+      for (const c of cords) this.lay(c, d)
       this.whole(false)
     }
     const s = Math.max(0, this.size)

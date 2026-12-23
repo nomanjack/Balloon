@@ -3,7 +3,7 @@
 // each. The balloons are the pins' own (balloon.ts), so they blow up, sway and
 // lean from the pointer the same way; what's around them has the same light.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { Balloon, CAST, DARK, DEEP, GLOW, bright, soft, turnOf } from './balloon'
+import { Balloon, BODY, CAST, DARK, DEEP, FOLDS, GLOW, KNOT, LIP, PLEATS, WRAP, bright, soft, turnOf } from './balloon'
 import { EASE_OUT, EIO, FRAME, SLOW, reduced } from './tokens'
 import { input } from './ui'
 
@@ -26,8 +26,8 @@ function Soft({ by, children, ...rest }: { by: number; children: ReactNode; opac
   )
 }
 
-/** Anything that isn't a whole balloon: the same light from the upper left, and the same two shadows. `box` is x, y, width, height of what it covers. */
-function Solid({ fill, box: [x, y, w, h], shape, style, children }: { fill: string; box: [number, number, number, number]; shape: (paint: string) => ReactNode; style?: CSSProperties; children?: ReactNode }) {
+/** Anything that isn't a whole balloon: the same light from the upper left, and the same two shadows. `box` is x, y, width, height of what it covers; `near` scales the shadows. */
+function Solid({ fill, box: [x, y, w, h], shape, style, near = 1, children }: { fill: string; near?: number; box: [number, number, number, number]; shape: (paint: string) => ReactNode; style?: CSSProperties; children?: ReactNode }) {
   const id = useId()
   return (
     <g style={{ ...style, '--ov-lit': fill, '--ov-turn': turnOf(fill) } as CSSProperties}>
@@ -37,8 +37,8 @@ function Solid({ fill, box: [x, y, w, h], shape, style, children }: { fill: stri
         <stop offset={0.36} stopOpacity={0} style={{ stopColor: DEEP }} />
         <stop offset={1} stopOpacity={0.8} style={{ stopColor: DEEP }} />
       </linearGradient>
-      <Soft by={5} opacity={0.36} transform="translate(4 8)">{shape(CAST)}</Soft>
-      <Soft by={1.3} opacity={0.26} transform="translate(1 2)">{shape(CAST)}</Soft>
+      <Soft by={5 * near} opacity={0.36} transform={`translate(${4 * near} ${8 * near})`}>{shape(CAST)}</Soft>
+      <Soft by={1.3 * near} opacity={0.26} transform={`translate(${near} ${2 * near})`}>{shape(CAST)}</Soft>
       {shape(bright(fill))}
       {shape(`url(#${id})`)}
       {children}
@@ -57,28 +57,25 @@ function Shine({ d, w, o }: { d: string; w: number; o: number }) {
   )
 }
 
-/** Popped. The outside edge of each scrap is still the balloon's curve; the rest is torn, in bites that end in points. `under` is a corner curled over, `from` the way back to the middle it flew from. */
-const PIECES: { d: string; box: [number, number, number, number]; light?: string; under?: string; from: [number, number] }[] = [
-  { d: 'M47 45C51 31 63 21 80 20C78 25 79 29 83 33C77 33 74 36 75 42C69 39 64 41 62 47C58 43 53 43 47 45Z', box: [47, 20, 36, 27], light: 'M54.5 36.5C58 30.5 63 27 69 25', under: 'M75 42C69 39 64 41 62 47C63.5 41 66 36.5 71 35.5C73 36.5 74.5 39 75 42Z', from: [35, 26] },
-  { d: 'M121 17C135 18 147 27 151 41C146 38 141 39 138 44C137 37 133 33 126 34C128 28 126 22 121 17Z', box: [121, 17, 30, 27], light: 'M130 23.5C133.5 25 136.5 27.5 138.7 30.5', under: 'M138 44C137 37 133 33 126 34C131 30.5 137 31 139.5 35.5C140 38.5 139.3 41.5 138 44Z', from: [-34, 28] },
-  { d: 'M37 73C40 66 47 62 55 63C52 66 52 69 54 73C48 71 43 71 37 73Z', box: [37, 62, 18, 11], light: 'M43 68.5C44.5 67 46 66.2 48 65.8', from: [52, -8] },
-  { d: 'M152 62C158 64 162 70 162 78C159 74 155 73 151 75C153 70 153 66 152 62Z', box: [151, 62, 11, 16], from: [-54, -8] },
-  { d: 'M99 9C104 8 109 10 112 14C107 14 104 16 103 21C102 16 101 12 99 9Z', box: [99, 8, 13, 13], from: [-4, 44] },
+/** Popped: each piece, its torn edge curling over to show the inside, the box it covers, its light, and the way back to the middle it flew from. */
+const PIECES: { d: string; inside: string; box: [number, number, number, number]; light: string; from: [number, number] }[] = [
+  { d: 'M77.1 42.6C72.7 35.9 74.9 28.8 80.9 25.2C86.9 21.5 93.4 22.8 98.2 28.1C94.5 30.8 93.2 34.5 95.1 39.7C91.4 38.4 89.2 38.6 87.5 40.5C84 38.6 80 39.6 77.1 42.6Z', inside: 'M98.2 28.1C94.5 30.8 93.2 34.5 95.1 39.7C91.4 38.4 89.2 38.6 87.5 40.5C84 38.6 80 39.6 77.1 42.6C78.7 37.3 82.4 36.1 85.9 37.1C87.5 35.4 89.7 35.1 91.9 35.9C90.9 31.6 92.5 28.1 98.2 28.1Z', box: [75, 23, 23, 20], light: 'M78.2 32Q80.7 27 86.7 25.9', from: [15, 28] },
+  { d: 'M111.6 33.1C113.1 25.3 119.5 20.3 126.1 23C132.2 25.6 135.2 30.9 135.5 35.7C131.8 33.4 127.7 34.2 124.8 34.1C122.4 33.9 117.7 31.4 111.6 33.1Z', inside: 'M135.5 35.7C131.8 33.4 127.7 34.2 124.8 34.1C122.4 33.9 117.7 31.4 111.6 33.1C116.6 28.9 121.2 30.6 124.5 31.2C127.7 31.7 131.9 30.7 135.5 35.7Z', box: [112, 22, 24, 13], light: 'M114.9 30.8Q117.4 25.5 121.6 24.9', from: [-22, 31] },
+  { d: 'M71.6 68.2C65.1 71.3 58 69.3 56.5 63C55.1 57.1 57.4 52 60.8 49.3C61.1 53.3 63.9 55.8 65.3 58C66.5 59.9 67.1 64.7 71.6 68.2Z', inside: 'M60.8 49.3C61.1 53.3 63.9 55.8 65.3 58C66.5 59.9 67.1 64.7 71.6 68.2C65.9 66.8 64.6 62.5 63.4 59.8C62 57.2 59 54.6 60.8 49.3Z', box: [56, 50, 16, 20], light: 'M59.3 62.5Q58.9 57.5 61.2 54.6', from: [37, 1] },
+  { d: 'M133.9 53.6C139.7 51.9 144.3 55.2 145.6 60.4C146.8 65.6 144.4 70 139.4 72.2C138.3 68.9 136 67.1 131.7 67.2C133.6 64.9 133.9 63.3 132.9 61.5C135.1 59.5 135.4 56.3 133.9 53.6Z', inside: 'M139.4 72.2C138.3 68.9 136 67.1 131.7 67.2C133.6 64.9 133.9 63.3 132.9 61.5C135.1 59.5 135.4 56.3 133.9 53.6C137.3 55.9 137.3 58.9 135.8 61.2C136.6 62.8 136.3 64.4 135.2 65.8C138.6 66.1 140.7 68.1 139.4 72.2Z', box: [132, 53, 14, 19], light: 'M135.6 56Q140 55.4 142.2 58.8', from: [-37, 0] },
 ]
-/** What's left on the string: the neck, and the skin round it torn open. */
-const STUB = 'M97.3 85C95 81 85 79 79 68C84 70 87 69 88 65C89 61 87 57 85 53C91 56 95 60 97 64C99 58 101 53 106 48C106 54 107 58 110 61C113 63 117 61 121 58C120 68 113 78 102.7 85L105.3 89.5Q106 91.6 103.5 91.9Q100 92.5 96.5 91.9Q94 91.6 94.7 89.5Z'
-const STUB_FOLDS = 'M98.5 84C96 78 91 74 86 71.5C92 76 96 80 97.6 84ZM99.6 84C99 77 97.5 71 96.5 67C99.5 72 100.7 78 100.5 84ZM101.3 84C104 77 109 70 114 65.5C110 73 106 79 102.3 84Z'
+/** What's left on the string, in a pin's own units: the neck, torn off above the folds. */
+const STUB = 'M-5.6 9C-5.2 7.2 -4.2 6.2 -3.7 4.3C-2.2 5.7 -1.2 6.2 .2 4.9C1 6.5 2.3 6.7 4.1 5.2C4.1 7 4.8 8 5.7 8.9C4.5 10.3 3 11.3 1.5 11.9L3 14.1Q3.6 15.15 2.4 15.35Q0 15.8 -2.4 15.35Q-3.6 15.15 -3 14.1L-1.5 11.9C-3 11.3 -4.4 10.4 -5.6 9Z'
+const TORN = 'M-5.6 9C-5.2 7.2 -4.2 6.2 -3.7 4.3C-2.2 5.7 -1.2 6.2 .2 4.9C1 6.5 2.3 6.7 4.1 5.2C4.1 7 4.8 8 5.7 8.9C4.4 8.5 3.7 7.9 3.3 7C2.2 7.8 1 7.6 .1 6.6C-1.1 7.6 -2.2 7.3 -3.1 6.5C-3.4 7.8 -4.4 8.6 -5.6 9Z'
 
 /** Half out of air: the crown has slumped to the right, with a fold where it gives, and the sides run straight down into the neck. */
 const SAG = 'M-3.4 -9.2C.2 -10 4.6 -9.1 7.6 -6.7C10.3 -4.4 10.6 -1.2 8.5 1C6.9 2.7 5.6 3.9 4.7 6.3C3.8 8.5 2.2 10 1.5 11.9L3 14.1Q3.6 15.15 2.4 15.35Q0 15.8 -2.4 15.35Q-3.6 15.15 -3 14.1L-1.5 11.9C-2.1 9.8 -4.4 8.4 -6.3 6C-8.5 3.3 -10 .9 -9.7 -2.4C-9.3 -6.4 -6.9 -8.4 -3.4 -9.2Z'
-const GLOBE = `${soft('ov-sag-b', 0.25)}<clipPath id="ov-sag"><path d="${SAG}"/></clipPath><g clip-path="url(#ov-sag)"><g fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8"><path d="M.6 -10C-5.6 -6 -5.4 3 -.7 11.6"/><path d="M1.4 -10C7 -6 5.2 3 .7 11.6"/><path d="M-11 -1.8C-5 .3 4 .7 11 -1.6"/><path d="M-10 -6.4C-4 -4.6 4 -4.4 10 -6"/><path d="M-9 4.2C-3 6.5 2.4 6.6 7 4.4"/></g><path d="M9.6 .4C7 .6 4.8 1.7 3.2 3.7C5.6 2.7 7.4 2.4 8.6 2.6Z" fill-opacity=".55" style="fill:${DARK}" filter="url(#ov-sag-b)"/></g>`
+/** Printed on, so the lines go round with it and down into the folds. */
+const GLOBE = `<clipPath id="ov-globe"><path d="${BODY}"/></clipPath><g clip-path="url(#ov-globe)" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".75"><path d="M0 -11C-7 -7.2 -7 6 -.9 12"/><path d="M0 -11C7 -7.2 7 6 .9 12"/><path d="M0 -11V12"/><path d="M-12 -2.2Q0 2.6 12 -2.2"/><path d="M-10.6 -7.4Q0 -4 10.6 -7.4"/><path d="M-11.4 3.2Q0 9 11.4 3.2"/></g>`
 /** Something gave, and it can be mended. */
 const PLASTER = `${soft('ov-plaster-b', 0.4)}<g transform="translate(.6 -1) rotate(-28)"><g opacity=".22" transform="translate(.35 .6)" filter="url(#ov-plaster-b)"><rect x="-6.2" y="-2" width="12.4" height="4" rx="2"/><rect x="-2" y="-6.2" width="4" height="12.4" rx="2"/></g>${[90, 0]
   .map((r) => `<g transform="rotate(${r})"><rect x="-6.2" y="-2" width="12.4" height="4" rx="2" fill="#F9CFA9"/><rect x="-6.2" y=".9" width="12.4" height="1.1" rx=".55" fill="#D98F5E" fill-opacity=".35"/><g fill="#C97F50" fill-opacity=".55">${[-4.7, -3.5, 3.5, 4.7].map((x) => `<circle cx="${x}" cy="-.6" r=".32"/><circle cx="${x}" cy=".7" r=".32"/>`).join('')}</g></g>`)
   .join('')}<rect x="-1.9" y="-1.9" width="3.8" height="3.8" rx=".8" fill="#FDE6D0"/></g>`
-/** Lying on its side: flat where it rests, fallen in on top, its neck to the right. */
-const LIMP_BODY = 'M119 92C111 90.5 104 87 97 82.5C91 78.5 86 77.5 81 78C76 78.5 73 77 69 74.5C62 70.5 50 71 42 78C34 85 33 96 41 100.5C48 104.5 58 102.5 68 103.2C80 104.5 96 104 106 101.5C111 100.3 115 99 119 98.5L124.5 101.3Q127 101.8 127 99L127.6 92Q127.6 89.3 125.2 89.7Z'
-
 /** Puffs of air, the pins' own: round, flat, and close ones run into one cloud. Two clouds of three in a breath: which way up the string each goes, how far into the breath it's let go, how big. */
 const PUFFS: [string, number, number][] = [
   ['a', 0, 6.2],
@@ -157,7 +154,7 @@ function Run({ running, waiting, stopped, progress }: SceneProps) {
             </Vessel>
           </Idle>
         </Idle>
-        <Strand out={cords.current} g={g} knot={[100, 85]} long={38} float={float} />
+        <Strand out={cords.current} g={g} s={s} knot={[100, 85]} long={38} float={float} />
       </Idle>
     </>
   )
@@ -288,9 +285,16 @@ function Agent({ tied }: SceneProps) {
               <Vessel box={box} host={host} g={g} at={tied ? [WEIGHT_X + 8, 9] : [68, 39]} s={s} onPoint={(on) => bal.current?.point(on, 1)} />
             </Idle>
           </Idle>
-          <Strand out={cords.current} g={g} knot={LOOSE} long={46} float={drift} />
+          <Strand out={cords.current} g={g} s={s} knot={LOOSE} long={46} float={drift} />
         </Idle>
       </Idle>
+      {/* Wound round the ring once it gets there, as it is round the neck. */}
+      <Layer tie={[WEIGHT_X, 114]} motion={caught ? 'ov-tug 560ms linear 500ms' : undefined}>
+        <g fill="none" strokeLinecap="round" transform={`translate(${WEIGHT_X} 0)`} style={{ opacity: tied ? 1 : 0, transition: caught && !off ? 'opacity 100ms linear 470ms' : undefined }}>
+          <path d={HITCH} stroke={CORD} strokeWidth={1.9} />
+          <path d={HITCH} stroke="#fff" strokeOpacity={0.3} strokeWidth={0.4} transform="translate(-.4 -.1)" />
+        </g>
+      </Layer>
     </div>
   )
 }
@@ -300,6 +304,7 @@ const LOOSE: [number, number] = [68, 68]
 const DROP = 340
 const THUD = 590
 const WEIGHT_X = 129
+const HITCH = 'M-1.7 66.4Q-.7 69.2 -1.5 72.1M.7 66.2Q1.7 69.2 .9 72.1'
 
 interface SceneProps {
   running?: boolean
@@ -370,19 +375,44 @@ interface Float {
 }
 const play = (f: Float | undefined, part = '') => f && `ov-${f.name}${part} ${f.time}`
 
+/** Two strands twisted together: every turn throws a small shade across it, and the light runs down its left. The balloon draws all three lines as one (`lay` in balloon.ts). `part` is which third of the string this is, `turns` how many twists a third has. */
+function Twine({ at, part, turns = 6 }: { at: (e: SVGPathElement | null) => void; part?: number; turns?: number }) {
+  const thirds = part === undefined ? {} : { pathLength: 3, strokeDashoffset: part - 2 }
+  const seen = part === undefined ? undefined : part === 0 ? '2 9' : '1.02 9'
+  const n = part === 0 ? turns * 2 : turns
+  // A whole number of twists to a third, so they carry on from one to the next.
+  const twist = part === undefined ? '.24 .56' : Array.from({ length: n }, (_, i) => `${0.3 / turns} ${0.7 / turns + (i === n - 1 ? 9 : 0)}`).join(' ')
+  return (
+    <g fill="none">
+      <path ref={at} {...thirds} strokeDasharray={seen} stroke={CORD} strokeWidth={1.15} strokeLinecap="round" strokeLinejoin="round" />
+      <path {...thirds} strokeDasharray={twist} data-twist={part === undefined ? undefined : `${0.3 / turns} ${0.7 / turns}`} stroke="#000" strokeOpacity={0.11} strokeWidth={1.05} />
+      <path {...thirds} strokeDasharray={seen} stroke="#fff" strokeOpacity={0.34} strokeWidth={0.3} transform="translate(-.24 -.1)" />
+    </g>
+  )
+}
+/** The same string where it doesn't move. `w` is how wide. */
+const Cord = ({ d, w = 1.9 }: { d: string; w?: number }) => (
+  <g fill="none">
+    <path d={d} stroke={CORD} strokeWidth={w} strokeLinecap="round" />
+    <path d={d} stroke="#000" strokeOpacity={0.11} strokeWidth={w * 0.9} strokeDasharray={`${w * 0.24} ${w * 0.55}`} />
+    <path d={d} stroke="#fff" strokeOpacity={0.34} strokeWidth={w * 0.26} transform={`translate(${-w * 0.21} ${-w * 0.1})`} />
+  </g>
+)
+
 /**
  * A string of its own, hanging from the knot. It's one line shown in three
  * lengths, each turning about the end of the one above: how much was worked
  * out once, by swinging a real one (weight, and air that slows it) under the
  * same movement, so it stays near upright, trails, and its end moves last.
  */
-function Strand({ out, g, knot, long, float }: { out: SVGPathElement[]; g: string; knot: [number, number]; long: number; float?: Float }) {
+function Strand({ out, g, s, knot, long, float }: { out: SVGPathElement[]; g: string; s: number; knot: [number, number]; long: number; float?: Float }) {
+  const turns = Math.max(3, Math.round(long / s / 3 / 0.8))
   const part = (i: number): ReactNode => (
     <Idle at={[knot[0], knot[1] + (long * i) / 3]} motion={play(float, `-${i + 1}`)}>
       <Sheet>
         <g transform={g}>
           {/* The line runs from its loose end up, and on over the knot. */}
-          <path ref={(e) => void (e && (out[i] = e))} pathLength={3} strokeDasharray={i === 0 ? '2 9' : '1.02 9'} strokeDashoffset={i - 2} fill="none" stroke={CORD} strokeWidth={1.15} strokeLinecap="round" strokeLinejoin="round" />
+          <Twine at={(e) => void (e && (out[i] = e))} part={i} turns={turns} />
         </g>
       </Sheet>
       {i < 2 && part(i + 1)}
@@ -439,12 +469,12 @@ function Flying({ tie, at, s, hue, ink = INK, label = '', wait, tied, float, nod
       {tied ? (
         <Sheet>
           <g transform={g}>
-            <path ref={(e) => void (e && (cords.current[0] = e))} fill="none" stroke={CORD} strokeWidth={1.15} strokeLinecap="round" strokeLinejoin="round" />
+            <Twine at={(e) => void (e && (cords.current[0] = e))} />
             <circle ref={knob} r={1.9} fill={CORD} />
           </g>
         </Sheet>
       ) : (
-        <Strand out={cords.current} g={g} knot={knot} long={Math.hypot(knot[0] - tie[0], knot[1] - tie[1]) * 1.09} float={float} />
+        <Strand out={cords.current} g={g} s={s} knot={knot} long={Math.hypot(knot[0] - tie[0], knot[1] - tie[1]) * 1.09} float={float} />
       )}
     </Idle>
   )
@@ -453,12 +483,25 @@ function Flying({ tie, at, s, hue, ink = INK, label = '', wait, tied, float, nod
 const UP = [260, 560]
 const CAUGHT = 400
 
+/** A piece of your page: a sheet lying under the balloons, so their shadows land on it. */
+function Card() {
+  const box = { x: 48, y: 56, width: 104, height: 60, rx: 11 }
+  return (
+    <>
+      <Soft by={4} opacity={0.1} transform="translate(2 5)"><rect {...box} /></Soft>
+      <Soft by={0.9} opacity={0.12} transform="translate(.4 1)"><rect {...box} /></Soft>
+      <rect {...box} fill="color-mix(in srgb, var(--ov-text) 7%, var(--ov-panel))" />
+      <rect x={48.4} y={56.4} width={103.2} height={59.2} rx={10.6} fill="none" stroke="#fff" strokeOpacity={0.06} strokeWidth={0.8} />
+    </>
+  )
+}
+
 /** What a skill does, once: a page, then a pin for each thing it finds on it. */
 function First() {
   return (
     <>
       <Layer motion={`ov-card-in 320ms ${EASE_OUT} backwards`}>
-        <rect x={48} y={56} width={104} height={60} rx={11} fill="var(--ov-fill)" />
+        <Card />
         <rect x={61} y={69} width={38} height={8} rx={4} fill="color-mix(in srgb, var(--ov-text) 13%, transparent)" />
         <rect x={61} y={84} width={66} height={7} rx={3.5} fill="color-mix(in srgb, var(--ov-text) 13%, transparent)" />
         <rect x={61} y={98} width={48} height={7} rx={3.5} fill="color-mix(in srgb, var(--ov-text) 13%, transparent)" />
@@ -477,44 +520,114 @@ function First() {
   )
 }
 
-/** Out of air, on the floor beside its own string. The last of it goes as the picture arrives; then it only breathes in its sleep. */
+/** A dark crease and, beside it, the side that faces the light. Softened: rubber has no hard edges. */
+function Crease({ d, dark, by }: { d: string; dark: number; by: number }) {
+  return (
+    <Soft by={by}>
+      <path d={d} transform="translate(.5 1.1)" fillOpacity={dark * 0.7} style={{ fill: GLOW }} />
+      <path d={d} fillOpacity={dark} style={{ fill: DARK }} />
+    </Soft>
+  )
+}
+
+/** Never blown up: lying on its side, creased where the air was let out, gathered into a rolled lip. The last of it goes as the picture arrives; then it only breathes in its sleep. */
 function Limp() {
+  const id = useId()
+  const hue = 'var(--ov-magenta)'
+  const body = 'M46 62C38 76 44 94 62 98C82 102 98 92 110 84C121 77 130 75 141 77L143 64C129 60 118 61 106 59C92 57 84 48 70 47C59 46 51 53 46 62Z'
+  const lip = { cx: 143, cy: 70.6, rx: 5, ry: 11.4, transform: 'rotate(9 143 70.6)' }
   return (
     <>
       <Sheet>
-        <Soft by={2}><ellipse cx={86} cy={104} rx={46} ry={3} opacity={0.26} /></Soft>
-        <Soft by={1}><path d="M126 94C133 88 139 91 138 97C137 103 128 104 130 98C132 92 146 92 151 98C155 103 163 104 169 100" fill="none" strokeWidth={2} strokeLinecap="round" stroke="#000" opacity={0.16} transform="translate(1.5 3.5)" /></Soft>
+        <Soft by={2.4}><ellipse cx={80} cy={100} rx={36} ry={3} opacity={0.26} /></Soft>
       </Sheet>
-      {/* About the foot of its knot, so the string it's tied with stays put. */}
-      <Idle at={[121, 103]} motion="ov-snooze 4.8s linear 1900ms 7">
-        <Layer tie={[121, 103]} motion={`ov-sigh 1300ms linear 260ms backwards`}>
-          <Solid fill="var(--ov-magenta)" box={[36, 66, 92, 38]} shape={(c) => <path d={LIMP_BODY} fill={c} />}>
-            <Soft by={0.4}><path d="M118 93C109 91.5 102 88 95 82.5C100 90 108 94 118 95ZM118 95.5C106 96 95 93 85 87C94 96 107 99 118 97ZM117 97.5C106 100 92 100 78 97C92 103 107 102 118 98.5Z" opacity={0.55} style={{ fill: DARK }} /></Soft>
-            <Soft by={0.6}><path d="M71.5 75.5C69 80 70 86 76 91C73 85 73 81 75.5 77.5ZM56 72C54 78 56 85 61 89C58.5 83 58 77 59.5 71.7Z" opacity={0.5} style={{ fill: DARK }} /></Soft>
-            <Shine d="M42 86C43.5 81.5 46.5 78.3 50.5 76.6" w={2.8} o={0.82} />
-            <Shine d="M80 81.3C82.5 80.9 85 81.3 87.5 82.4" w={2} o={0.64} />
+      {/* About where it touches the floor. */}
+      <Idle at={[72, 99]} motion="ov-snooze 4.8s linear 1900ms 7">
+        <Layer tie={[72, 99]} motion="ov-sigh 1300ms linear 260ms backwards">
+          <Solid fill={hue} box={[40, 46, 106, 54]} shape={(c) => <path d={body} fill={c} />}>
+            <clipPath id={`${id}c`}>
+              <path d={body} />
+            </clipPath>
+            <linearGradient id={`${id}l`} gradientUnits="userSpaceOnUse" x1={137} y1={60} x2={149} y2={82}>
+              <stop stopOpacity={0.6} style={{ stopColor: GLOW }} />
+              <stop offset={0.42} stopOpacity={0} style={{ stopColor: GLOW }} />
+              <stop offset={0.42} stopOpacity={0} style={{ stopColor: DARK }} />
+              <stop offset={1} stopOpacity={0.8} style={{ stopColor: DARK }} />
+            </linearGradient>
+            <g clipPath={`url(#${id}c)`}>
+              {/* Where it has sunk in. */}
+              <Crease d="M100 63C88 66 78 77 60 78C78 83 91 76 100 63Z" dark={0.5} by={1.1} />
+              <Crease d="M57 87C66 93 79 92.5 91 85C81 96.5 65 97 57 87Z" dark={0.45} by={0.9} />
+              <Crease d="M80 53.5C87 55.5 92 60 101 61.8C92 64.5 84 60 80 53.5Z" dark={0.5} by={0.8} />
+              {/* Gathered into the lip. */}
+              <Crease d="M141 64.8C131 63.2 121 64.8 107 62.6C120 66.8 131 65.8 141 67Z" dark={0.8} by={0.35} />
+              <Crease d="M141 68.2C129 67.2 117 71 99 70C116 74 129 70.4 141 70.4Z" dark={0.88} by={0.35} />
+              <Crease d="M141 71.6C129 71.4 119 76.6 103 80.4C119 79.4 130 74.4 141 74Z" dark={0.84} by={0.35} />
+              <Crease d="M141 74.6C133 74.4 125 76 116 79.6C126 78.2 133 76.6 141 76.6Z" dark={0.72} by={0.35} />
+              {/* The lip's own shade on the neck, and the page's light coming back up under the belly. */}
+              <Soft by={1.4}><ellipse {...lip} cx={140.4} fillOpacity={0.7} style={{ fill: DARK }} /></Soft>
+              <Soft by={0.7}><path d="M50 92C62 102 84 98.5 104 85" fill="none" strokeOpacity={0.5} strokeWidth={1.6} style={{ stroke: GLOW }} /></Soft>
+            </g>
+            <Shine d="M53.5 70C56 62.5 62 57.8 70 57.6" w={3} o={0.86} />
+            <Shine d="M52 77.5h.01" w={3} o={0.66} />
+            {/* Rolled, and open at the end. */}
+            <ellipse {...lip} fill={bright(hue)} />
+            <ellipse {...lip} fill={`url(#${id}l)`} />
+            <ellipse {...lip} cx={144.2} rx={2.5} ry={7.9} fillOpacity={0.95} style={{ fill: DARK }} />
+            <path d="M146.2 64.5C147.2 68.5 146.8 73.5 145.2 77.4" fill="none" strokeOpacity={0.7} strokeWidth={0.7} strokeLinecap="round" style={{ stroke: GLOW }} />
+            <clipPath id={`${id}r`}>
+              <ellipse {...lip} />
+            </clipPath>
+            <g clipPath={`url(#${id}r)`}><Shine d="M140.9 62.8C139.7 65.2 139.2 68 139.1 71" w={1.4} o={0.8} /></g>
           </Solid>
         </Layer>
       </Idle>
-      <Sheet>
-        <path d="M119 92Q121 95 119 98.5M121 92Q123 95 121 98.5M121.5 95C128 87 139 89 138 95C137 101 128 102 130 96C132 90 146 90 151 96C155 101 163 102 169 98" fill="none" stroke={CORD} strokeWidth={1.9} strokeLinecap="round" />
-      </Sheet>
     </>
   )
 }
 
+/** The neck of the popped one, still tied. */
+function Stub() {
+  const id = useId()
+  return (
+    <>
+      <g transform="translate(100.5 58.5) scale(2.1)">
+        <Solid fill="var(--ov-cyan)" box={[-5.6, 4, 11.4, 11.6]} near={0.45} shape={(c) => <path d={STUB} fill={c} />}>
+          <clipPath id={id}>
+            <path d={STUB} />
+          </clipPath>
+          <g clipPath={`url(#${id})`}>
+            <Soft by={0.16}>
+              <path d={FOLDS} fillOpacity={0.6} transform="translate(.55 -.1)" style={{ fill: GLOW }} />
+              <path d={FOLDS} fillOpacity={0.85} style={{ fill: DARK }} />
+              <path d={PLEATS} fillOpacity={0.8} style={{ fill: DARK }} />
+              <path d={LIP} fill="#fff" fillOpacity={0.5} />
+            </Soft>
+            <path d={KNOT} fillOpacity={0.35} style={{ fill: DARK }} />
+            <path d={TORN} fillOpacity={0.85} style={{ fill: DARK }} />
+          </g>
+          <g fill="none" strokeLinecap="round">
+            <path d={WRAP.join('')} stroke={CORD} strokeWidth={0.85} />
+            <path d={WRAP.join('')} stroke="#fff" strokeOpacity={0.3} strokeWidth={0.16} transform="translate(-.1 -.2)" />
+          </g>
+        </Solid>
+      </g>
+      {/* Off the front of the knot, as on a pin. */}
+      <Cord d={TAIL} />
+    </>
+  )
+}
+const TAIL = 'M101 86.2C100.4 89 100.6 91.2 102.2 94C105.5 100 95.5 104 99.6 110.5C101.8 114 99 117 100 120'
+
 /** Popped, once and quickly: it's seen while typing. Then the scraps hang in the air and what's left on the string sways. */
 function Popped() {
+  const id = useId()
   const [off] = useState(() => still() || reduced())
   return (
     <>
       <Idle at={[100, 121]} motion="ov-breeze-a 8s linear 700ms 4">
         <Layer tie={[100, 121]} motion="ov-recoil 420ms linear">
-          <Solid fill="var(--ov-cyan)" box={[79, 48, 42, 44]} shape={(c) => <path d={STUB} fill={c} />}>
-            <Soft by={0.4}><path d={STUB_FOLDS} opacity={0.6} style={{ fill: DARK }} /></Soft>
-            <Shine d="M84.5 72.5C86.5 75 89 77 91.5 78.5" w={2} o={0.77} />
-          </Solid>
-          <path d="M96.8 85.5Q100 87 103.2 85.5M96.6 87.6Q100 89 103.4 87.6M100 88C106 97 94 102 100 110C103 114 99 118 100 121" fill="none" stroke={CORD} strokeWidth={1.9} strokeLinecap="round" />
+          <Stub />
         </Layer>
       </Idle>
       {PIECES.map((p, i) => {
@@ -524,8 +637,11 @@ function Popped() {
             {/* Out from the middle. */}
             <svg viewBox="0 0 200 120" width={168} height={101} style={{ ...BOX, overflow: 'visible', '--bx': `${p.from[0] * PX}px`, '--by': `${p.from[1] * PX}px`, transformOrigin: `${(x + w / 2) * PX}px ${(y + h / 2) * PX}px`, animation: off ? undefined : `ov-burst 420ms ${EASE_OUT} backwards` } as CSSProperties}>
               <Solid fill="var(--ov-cyan)" box={p.box} shape={(c) => <path d={p.d} fill={c} />}>
-                {p.under && <path d={p.under} style={{ fill: DARK }} />}
-                {p.light && <Shine d={p.light} w={2.2} o={0.84} />}
+                <path d={p.inside} fillOpacity={0.9} style={{ fill: DARK }} />
+                <clipPath id={`${id}${i}`}>
+                  <path d={p.d} />
+                </clipPath>
+                <g clipPath={`url(#${id}${i})`}><Shine d={p.light} w={2.2} o={0.84} /></g>
               </Solid>
             </svg>
           </Idle>
@@ -546,8 +662,8 @@ const SCENES: Record<SceneId, (p: SceneProps) => ReactNode> = {
   connect: Agent,
   noskills: Limp,
   nomatch: Popped,
-  // The search before this one popped a balloon of the same colour. The globe went looking and came back tired.
-  registry: () => <Flying tie={[86, 112]} at={[90, 47]} s={2.7} hue="var(--ov-cyan)" art={GLOBE} body={SAG} tilt={24} wait={0} nod float={{ name: 'bob', time: '7s linear 900ms 5' }} />,
+  // The search before this one popped a balloon of the same colour.
+  registry: () => <Flying tie={[97, 120]} at={[100, 43]} s={2.75} hue="var(--ov-cyan)" art={GLOBE} wait={0} float={{ name: 'bob', time: '7s linear 900ms 5' }} />,
 }
 
 export function Illustration({ scene, progress = 0, waiting, tied }: { scene: SceneId; progress?: number; waiting?: boolean; tied?: boolean }) {
