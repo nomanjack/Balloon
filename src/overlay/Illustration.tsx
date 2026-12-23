@@ -5,7 +5,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Balloon, BODY, CAST, DARK, DEEP, FOLDS, GLOW, KNOT, LIP, PLEATS, WRAP, bright, soft, turnOf } from './balloon'
 import { EASE_OUT, EIO, FRAME, SLOW, reduced } from './tokens'
-import { input } from './ui'
+import { Leave, input } from './ui'
 
 export type SceneId = 'first' | 'running' | 'clear' | 'stopped' | 'failed' | 'noagent' | 'connect' | 'noskills' | 'nomatch' | 'registry'
 
@@ -108,7 +108,7 @@ function Run({ running, waiting, stopped, progress }: SceneProps) {
   const s = 2.75
   useLayoutEffect(() => {
     const grey = running || stopped
-    const b = new Balloon({ hue: grey ? PEARL : 'var(--ov-green)', ink: INK, label: '', at: [1.1, -28], green: 'var(--ov-green)', greenInk: INK, delay: running ? 0 : 60 * SLOW, full: running ? LIMP : stopped ? HALF : 1, still: still() || running, reduced: reduced(), slow: SLOW, picture: { cord: CORD, check: !grey, cords: cords.current, mover: { el: box.current!, k: s * PX, at: [97 * PX, 120 * PX] } } })
+    const b = new Balloon({ hue: grey ? PEARL : 'var(--ov-green)', ink: INK, label: '', at: [1.1, -28], green: 'var(--ov-green)', greenInk: INK, delay: 60 * SLOW, full: running ? LIMP : stopped ? HALF : 1, still: still(), reduced: reduced(), slow: SLOW, picture: { cord: CORD, check: !grey, cords: cords.current, mover: { el: box.current!, k: s * PX, at: [97 * PX, 120 * PX] } } })
     host.current!.appendChild(b.el)
     bal.current = b
     return () => b.destroy()
@@ -138,11 +138,14 @@ function Run({ running, waiting, stopped, progress }: SceneProps) {
       {/* One see-through box round solid puffs, so where two meet there's no darker overlap. */}
       {!reduced() && (
         <div style={{ ...BOX, opacity: breathing ? 0.55 : 0, transition: off ? undefined : `opacity ${breathing ? 240 : 140}ms ${EASE_OUT}` }}>
+          {/* A run's own balloon goes up first, then the air shows. */}
+          <div style={{ ...BOX, animation: seen && !off ? `ov-section-in 240ms ${EASE_OUT} 420ms backwards` : undefined }}>
           {PUFFS.map(([way, start, r], i) => (
             <Layer key={i} tie={[0, 0]} motion={`ov-puff-${way} ${BREATH}s linear ${(-BREATH * (1.22 - start)).toFixed(3)}s infinite ${breathing ? 'running' : 'paused'}`}>
               <circle r={r} fill={CORD} transform={off ? `translate(${84 - (i % 3) * 3} ${(i < 3 ? 111 : 97) - (i % 3) * 3})` : undefined} />
             </Layer>
           ))}
+          </div>
         </div>
       )}
       <Idle at={NECK_AT} motion={play(float)}>
@@ -480,7 +483,7 @@ function Flying({ tie, at, s, hue, ink = INK, label = '', wait, tied, float, nod
   )
 }
 /** When each balloon is let up, and when its string catches. */
-const UP = [260, 560]
+const UP = [120, 260]
 const CAUGHT = 400
 
 /** A piece of your page: a sheet lying under the balloons, so their shadows land on it. */
@@ -507,10 +510,10 @@ function First() {
         <rect x={61} y={98} width={48} height={7} rx={3.5} fill="color-mix(in srgb, var(--ov-text) 13%, transparent)" />
       </Layer>
       {/* Marked as its pin catches, the way an element is on the page. */}
-      <Layer hidden motion={`ov-mark 1100ms linear ${UP[0] + CAUGHT}ms`}>
+      <Layer hidden motion={`ov-mark 760ms linear ${UP[0] + CAUGHT}ms`}>
         <rect x={57.5} y={65.5} width={45} height={15} rx={5.5} fill="var(--ov-error)" fillOpacity={0.14} stroke="var(--ov-error)" strokeOpacity={0.7} strokeWidth={1.5} />
       </Layer>
-      <Layer hidden motion={`ov-mark 1100ms linear ${UP[1] + CAUGHT}ms`}>
+      <Layer hidden motion={`ov-mark 760ms linear ${UP[1] + CAUGHT}ms`}>
         <rect x={48} y={56} width={104} height={60} rx={11} fill="none" stroke="var(--ov-yellow)" strokeWidth={1.8} />
       </Layer>
       {/* Tied on as pins are: to the top right corner of what they're about. The smaller one is lighter, so it goes further and later. */}
@@ -539,7 +542,10 @@ function Limp() {
   return (
     <>
       <Sheet>
-        <Soft by={2.4}><ellipse cx={80} cy={100} rx={36} ry={3} opacity={0.26} /></Soft>
+        {/* In its own colour, like every other shadow here, and only as wide as what touches the floor. */}
+        <g style={{ '--ov-lit': hue } as CSSProperties}>
+          <Soft by={1.8}><ellipse cx={74} cy={99} rx={26} ry={2.4} opacity={0.42} style={{ fill: CAST }} /></Soft>
+        </g>
       </Sheet>
       {/* About where it touches the floor. */}
       <Idle at={[72, 99]} motion="ov-snooze 4.8s linear 1900ms 7">
@@ -591,7 +597,13 @@ function Stub() {
   const id = useId()
   return (
     <>
-      <g transform="translate(100.5 58.5) scale(2.1)">
+      {/* The string's shadow, as a pin's: it leaves the string at the loose end and has parted from it, and faded, by the knot. */}
+      <linearGradient id={`${id}s`} gradientUnits="userSpaceOnUse" x1={100} y1={120} x2={101} y2={86.2}>
+        <stop stopOpacity={0.2} />
+        <stop offset={1} stopOpacity={0.05} />
+      </linearGradient>
+      <Soft by={0.5 * STUB_S}><path d={TAIL} transform="matrix(1 0 -.2485 .4719 29.82 63.37)" fill="none" stroke={`url(#${id}s)`} strokeWidth={1.6 * STUB_S} strokeLinecap="round" /></Soft>
+      <g transform={`translate(100.5 58.5) scale(${STUB_S})`}>
         <Solid fill="var(--ov-cyan)" box={[-5.6, 4, 11.4, 11.6]} near={0.45} shape={(c) => <path d={STUB} fill={c} />}>
           <clipPath id={id}>
             <path d={STUB} />
@@ -613,10 +625,12 @@ function Stub() {
         </Solid>
       </g>
       {/* Off the front of the knot, as on a pin. */}
-      <Cord d={TAIL} />
+      <Cord d={TAIL} w={1.15 * STUB_S} />
     </>
   )
 }
+/** How big it's drawn. The string goes with it, as thick for its knot as on a whole balloon. */
+const STUB_S = 2.1
 const TAIL = 'M101 86.2C100.4 89 100.6 91.2 102.2 94C105.5 100 95.5 104 99.6 110.5C101.8 114 99 117 100 120'
 
 /** Popped, once and quickly: it's seen while typing. Then the scraps hang in the air and what's left on the string sways. */
@@ -657,13 +671,19 @@ const SCENES: Record<SceneId, (p: SceneProps) => ReactNode> = {
   clear: Run,
   stopped: Run,
   // The run's balloon, with a leak that's been seen to.
-  failed: () => <Flying tie={[88, 114]} at={[92, 46]} s={2.6} hue={PEARL} patch={PLASTER} body={SAG} tilt={15} wait={60} nod float={{ name: 'bob', time: '7.5s linear 1200ms 5' }} />,
+  failed: () => <Flying tie={[83, 120]} at={[87, 52]} s={2.6} hue={PEARL} patch={PLASTER} body={SAG} tilt={15} wait={60} nod float={{ name: 'bob', time: '7.5s linear 1200ms 5' }} />,
   noagent: Agent,
   connect: Agent,
   noskills: Limp,
   nomatch: Popped,
   // The search before this one popped a balloon of the same colour.
   registry: () => <Flying tie={[97, 120]} at={[100, 43]} s={2.75} hue="var(--ov-cyan)" art={GLOBE} wait={0} float={{ name: 'bob', time: '7s linear 900ms 5' }} />,
+}
+
+/** Reduce Motion: nothing inflates or drops, so the picture fades in as one. */
+function Whole({ children }: { children: ReactNode }) {
+  const [fade] = useState(() => reduced() && !still())
+  return <div style={fade ? { ...BOX, animation: `ov-section-in ${150 * SLOW}ms ${EASE_OUT}` } : BOX}>{children}</div>
 }
 
 export function Illustration({ scene, progress = 0, waiting, tied }: { scene: SceneId; progress?: number; waiting?: boolean; tied?: boolean }) {
@@ -679,10 +699,14 @@ export function Illustration({ scene, progress = 0, waiting, tied }: { scene: Sc
   const wasTied = useRef(tied)
   if (wasTied.current && !tied) gone.current++
   wasTied.current = tied
-  const picture = <Scene key={`${running || scene === 'stopped' ? 'clear' : scene}${runs.current}.${gone.current}`} running={running} stopped={scene === 'stopped'} waiting={waiting} progress={progress} tied={tied} />
+  const key = `${running || scene === 'stopped' ? 'clear' : scene}${runs.current}.${gone.current}`
+  const picture = <Scene running={running} stopped={scene === 'stopped'} waiting={waiting} progress={progress} tied={tied} />
   return (
     <div aria-hidden style={{ position: 'relative', width: 168, height: 101, flexShrink: 0 }}>
-      {picture}
+      {/* The next one arrives in its own way; the last one fades under it, with the words. */}
+      <Leave k={key}>
+        <Whole key={key}>{picture}</Whole>
+      </Leave>
     </div>
   )
 }

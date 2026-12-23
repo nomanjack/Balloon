@@ -261,7 +261,8 @@ export class Balloon {
       this.rebase()
     }
     if (o.still || o.reduced) {
-      if (!o.still) this.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: o.delay ?? 0, fill: 'backwards' })
+      // A picture fades in as a whole, strings and all (Illustration.tsx).
+      if (!o.still && !o.picture) this.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: o.delay ?? 0, fill: 'backwards' })
       this.draw()
     } else if (o.pin) this.sprout(o.delay)
     else this.land(o.delay)
@@ -912,6 +913,8 @@ export class Balloon {
     if (look !== this.look0) {
       this.look0 = look
       this.paint(b.line, b.x, b.y, 1, 0, 0, slack, tip)
+      // The string doesn't shrink with a limp balloon, but its shadow is in the balloon's box: scaled back up, or it hides behind the string.
+      if (!m.face) q.cordCast.setAttribute('transform', `translate(${r2(b.x)} ${r2(b.y)}) scale(${r2(1 / (1 - 0.6 * slack))}) translate(${r2(-b.x)} ${r2(-b.y)})`)
       const at = (y: number) => `${r2(m.at[0] + b.x * m.k)}px ${r2(m.at[1] + y * m.k)}px`
       for (const e of m.els) e.style.transformOrigin = at(b.y)
       if (m.face) {

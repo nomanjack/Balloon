@@ -1,6 +1,6 @@
 'use client'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { C, EASE_OUT, EIO, LINK, MONO, PRESS, R, SLOW, SP, T, TAB, inkOf, onMark, reduced } from './tokens'
+import { Component, createRef, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { C, EASE_OUT, EIO, FRAME, LINK, MONO, PRESS, R, SLOW, SP, T, TAB, inkOf, onMark, reduced } from './tokens'
 import {
   ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Folder, Globe,
   LayoutGrid, List, Play, Search, Shrink, Sliders, Stop, X,
@@ -542,6 +542,54 @@ export function Hold({ children, lead }: { children: string; lead?: ReactNode })
 
 function Ring() {
   return <span aria-hidden style={{ flex: '0 0 10px', width: 10, height: 10, borderRadius: '50%', border: '1.5px solid color-mix(in srgb, currentColor 30%, transparent)', borderTopColor: 'currentColor', animation: 'ov-spin .6s linear infinite' }} />
+}
+
+// ── One thing taking another's place ────────────────────────────────────────
+/**
+ * When `k` changes, what was here fades out (120ms) in the pose it had, over
+ * what takes its place; with `enter`, that fades in as the words do (180ms).
+ * What leaves is a still copy, as in PageSwap. From the keyboard it swaps.
+ */
+export class Leave extends Component<{ k: React.Key | null; enter?: boolean; style?: CSSProperties; row?: CSSProperties; children: ReactNode }> {
+  live = createRef<HTMLDivElement>()
+  host = createRef<HTMLDivElement>()
+  focused = false
+  getSnapshotBeforeUpdate(prev: { k: React.Key | null }) {
+    const el = this.live.current
+    this.focused = prev.k !== this.props.k && !!el?.contains((el.getRootNode() as Document | ShadowRoot).activeElement)
+    if (prev.k === this.props.k || !el || input.key || FRAME) return null
+    const copy = el.cloneNode(true) as HTMLElement
+    const [from, to] = [el, copy].map((e) => [e, ...e.querySelectorAll<HTMLElement>('*')])
+    // Moving parts stop where they are; in a copy they'd start over, the finished ones too.
+    for (const e of to) if (e.style.animation) e.style.animation = 'none'
+    for (const a of el.getAnimations({ subtree: true })) {
+      const at = from.indexOf((a.effect as KeyframeEffect).target as HTMLElement)
+      if (at < 0) continue
+      const { transform, opacity } = getComputedStyle(from[at])
+      Object.assign(to[at].style, { transition: 'none', transform, opacity })
+    }
+    return copy
+  }
+  componentDidUpdate(_p: unknown, _s: unknown, copy: HTMLElement | null) {
+    const { live, host, props } = this
+    // The button that had focus is gone: the one in its place takes it.
+    if (this.focused) live.current?.querySelector('button')?.focus({ preventScroll: true })
+    if (!copy || !live.current || !host.current) return
+    host.current.replaceChildren(copy)
+    copy.animate([{ opacity: copy.style.opacity || 1 }, { opacity: 0 }], { duration: 120 * SLOW, easing: EASE_OUT, fill: 'forwards' }).onfinish = () => copy.remove()
+    if (props.enter) live.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 * SLOW, delay: 40 * SLOW, easing: EASE_OUT, fill: 'backwards' })
+  }
+  render() {
+    const { style, row, children } = this.props
+    return (
+      <div style={{ position: 'relative', height: '100%', ...style }}>
+        <div ref={this.live} style={{ height: '100%', ...row }}>
+          {children}
+        </div>
+        <div ref={this.host} aria-hidden inert style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
+      </div>
+    )
+  }
 }
 
 // ── How the last move was made ──────────────────────────────────────────────

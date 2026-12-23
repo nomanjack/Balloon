@@ -1,11 +1,11 @@
 'use client'
-import { Fragment, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, isValidElement, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Finding, Skill, SkillColor, SkillMode } from './model'
 import type { Ask } from './store'
 import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings, looked } from './store'
 import { SEARCHED_FOLDERS } from '../../mock/skills'
 import { C, EASE_OUT, EIO, EXPAND_ON, FRAME, LINK, M, MONO, PRESS, R, SEV_COLOR, SKILL_HUE, SLOW, SP, T, TAB, inkOf, nodeColor, reduced } from './tokens'
-import { BackTitle, Btn, CopyLink, Desc, Settle, GroupLabel, Header, Hold, I, Kbd, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
+import { BackTitle, Btn, CopyLink, Desc, Settle, GroupLabel, Header, Hold, I, Kbd, Leave, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
 import { Illustration, type SceneId } from './Illustration'
 import { FindingCard, promptFor } from './FindingCard'
 import { ovQuery } from './host'
@@ -53,7 +53,9 @@ function Empty({ scene, progress, waiting, title, sub, full, fadeIn, children }:
     <div data-empty style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: `${SP.block}px ${SP.block}px ${SP.section}px`, marginBlock: 'auto', animation: fadeIn }}>
       <Illustration scene={scene} progress={progress} waiting={waiting} />
       <EmptyWords title={title} sub={sub} full={full} />
-      <div style={{ display: 'flex', justifyContent: 'center', gap: SP.item, height: 28, marginTop: SP.block, alignSelf: 'stretch' }}>{children}</div>
+      <Leave k={isValidElement(children) ? children.key : null} enter style={{ height: 28, marginTop: SP.block, alignSelf: 'stretch' }} row={{ display: 'flex', justifyContent: 'center', gap: SP.item }}>
+        {children}
+      </Leave>
     </div>
   )
 }
@@ -374,15 +376,17 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
   const { run, runResult } = s
   const skills = () => d({ type: 'section', section: 'skills' })
   const setup = () => d({ type: 'open', section: 'settings', sub: { kind: 'setup' } })
+  // Keyed by what each button does: a new one crosses over with the words, the same one stays put.
+  // Connect, Reconnect and Try again are one button, so its own label change (Hold) carries on.
   const rerun = last ? (
-    <EmptyBtn onClick={() => askRun(last.id)} icon={I.play(10)} ink={2}>
+    <EmptyBtn key={`run ${last.id}`} onClick={() => askRun(last.id)} icon={I.play(10)} ink={2}>
       Run {last.name}
     </EmptyBtn>
   ) : (
-    <EmptyBtn onClick={skills}>Choose a skill</EmptyBtn>
+    <EmptyBtn key="choose" onClick={skills}>Choose a skill</EmptyBtn>
   )
   const retryConnect = (label: string) => (
-    <EmptyBtn onClick={connect} disabled={s.agentConnecting}>
+    <EmptyBtn key="connect" onClick={connect} disabled={s.agentConnecting}>
       <Hold>{s.agentConnecting ? 'Connecting…' : label}</Hold>
     </EmptyBtn>
   )
@@ -398,19 +402,19 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
     }
     if (s.agentError) {
       const long = s.agentError.length > 44
-      return page('noagent', 'Agent didn’t connect', long ? 'Set up Balloon in your agent to connect.' : `${s.agentError.replace(/\.$/, '')}.`, long ? <EmptyBtn onClick={setup}>Set up your agent</EmptyBtn> : retryConnect('Try again'), s.agentError)
+      return page('noagent', 'Agent didn’t connect', long ? 'Set up Balloon in your agent to connect.' : `${s.agentError.replace(/\.$/, '')}.`, long ? <EmptyBtn key="setup" onClick={setup}>Set up your agent</EmptyBtn> : retryConnect('Try again'), s.agentError)
     }
     if (!s.agent) {
       if (s.pending) return page('noagent', 'No agent connected', `Connect one to run ${s.pending.label}.`, retryConnect('Connect'))
       if (runResult?.stopped === 'agent') return page('noagent', 'Agent disconnected', 'Reconnect it to finish checking the page.', retryConnect('Reconnect'))
-      return page('noagent', 'No agent connected', 'Connect your coding agent to run skills.', <EmptyBtn onClick={setup}>Set up your agent</EmptyBtn>)
+      return page('noagent', 'No agent connected', 'Connect your coding agent to run skills.', <EmptyBtn key="setup" onClick={setup}>Set up your agent</EmptyBtn>)
     }
     if (runResult && !runResult.added && runResult.failed.length)
-      return page('failed', 'The last run failed', runResult.reason ? `${runResult.reason.replace(/\.$/, '')}.` : 'Your agent didn’t say why. Try it again.', <EmptyBtn onClick={retryFailed}>Try again</EmptyBtn>)
+      return page('failed', 'The last run failed', runResult.reason ? `${runResult.reason.replace(/\.$/, '')}.` : 'Your agent didn’t say why. Try it again.', <EmptyBtn key="retry" onClick={retryFailed}>Try again</EmptyBtn>)
     if (runResult && !runResult.added && runResult.stopped) return page('stopped', 'The run was stopped', 'Run it again to check the whole page.', rerun)
     // "No open issues" only once something has looked.
     if (looked(s)) return page('clear', 'No open issues', 'Run a skill again after your next change.', rerun)
-    if (!s.skills.length) return page('first', 'No skills installed', 'Add one to start checking this page.', <EmptyBtn onClick={skills}>Add skills</EmptyBtn>)
+    if (!s.skills.length) return page('first', 'No skills installed', 'Add one to start checking this page.', <EmptyBtn key="add" onClick={skills}>Add skills</EmptyBtn>)
     return page('first', 'No skill has run yet', 'Run one to pin issues on this page.', rerun)
   }
   const { scene, title, sub, button, full } = now()
