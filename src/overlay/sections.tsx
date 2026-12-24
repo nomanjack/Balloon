@@ -5,7 +5,7 @@ import type { Ask } from './store'
 import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings, looked } from './store'
 import { SEARCHED_FOLDERS } from '../../mock/skills'
 import { C, EASE_OUT, EIO, EXPAND_ON, FRAME, LINK, M, MONO, PRESS, R, SEV_COLOR, SKILL_HUE, SLOW, SP, T, TAB, inkOf, nodeColor, reduced } from './tokens'
-import { BackTitle, Btn, CopyLink, Desc, Settle, GroupLabel, Header, Hold, I, Kbd, Leave, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
+import { BackTitle, Btn, CopyLink, Desc, Handover, GroupLabel, Header, Hold, I, Kbd, Leave, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
 import { Illustration, type SceneId } from './Illustration'
 import { FindingCard, promptFor } from './FindingCard'
 import { ovQuery } from './host'
@@ -364,9 +364,12 @@ export function FindingsSection() {
     was.current = view
     swapped.current = !input.key
   }
-  if (view === 'expanded') return <FindingsExpanded swapped={swapped.current} />
-  if (view === 'clear') return <FindingsClear swapped={swapped.current} />
-  return <FindingsList swapped={swapped.current} />
+  // The whole page hands over (checking → the first findings), so the panel never swaps in one frame.
+  return (
+    <Handover k={view} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {view === 'expanded' ? <FindingsExpanded swapped={swapped.current} /> : view === 'clear' ? <FindingsClear swapped={swapped.current} /> : <FindingsList swapped={swapped.current} />}
+    </Handover>
+  )
 }
 
 function FindingsClear({ swapped }: { swapped?: boolean }) {
@@ -1086,7 +1089,7 @@ export function RegistryDetail({ k }: { k: RegistrySkill }) {
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.name}</span>
         </BackTitle>
       </Header>
-      <Settle on={!!info}>
+      <Handover k={info ? 'info' : 'loading'} grow>
       {!info ? (
         <div style={{ marginTop: -SP.item, marginBottom: SP.part - SP.item }}>
           <Skeleton w1={240} w2={160} />
@@ -1100,7 +1103,7 @@ export function RegistryDetail({ k }: { k: RegistrySkill }) {
           <Status color={C.orange} ink={C.text2}>Couldn’t load what it does.</Status>
         </Desc>
       )}
-      </Settle>
+      </Handover>
       <Row first>
         <span>Installs</span>
         <span style={{ ...T.meta, color: C.text2, ...TAB }}>{formatInstalls(k.installs)}</span>
@@ -1113,6 +1116,8 @@ export function RegistryDetail({ k }: { k: RegistrySkill }) {
         <span>Open on skills.sh</span>
         <span style={{ color: C.icon, display: 'flex' }}>{I.external(14)}</span>
       </Row>
+      {/* Lands with the description, through the same handover, not a frame ahead of it. */}
+      <Handover k={info ? 'info' : 'loading'} grow>
       {got && got.sections.length > 0 && (
         <>
           <GroupLabel>What’s inside</GroupLabel>
@@ -1123,6 +1128,7 @@ export function RegistryDetail({ k }: { k: RegistrySkill }) {
           ))}
         </>
       )}
+      </Handover>
     </Body>
   )
 }
@@ -1161,6 +1167,8 @@ function RegistryGroup({ q, onClear }: { q: string; onClear: () => void }) {
       >
         Results
       </GroupLabel>
+      {/* Loading bars hand over to the results (or the error) through a blur, the room gliding to fit. */}
+      <Handover k={r.error && !list.length ? 'error' : r.loading && !list.length ? 'loading' : 'list'} grow>
       {r.error && !list.length ? (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: SP.part, padding: SP.item }}>
           <span style={{ ...T.meta, color: C.text3 }}>
@@ -1195,6 +1203,7 @@ function RegistryGroup({ q, onClear }: { q: string; onClear: () => void }) {
           {(r.stale || (r.error && list.length > 0)) && <div style={{ ...T.meta, color: C.text3, padding: '4px 8px' }}>Showing earlier results · {ERROR_TEXT[r.error?.code ?? 'network']}</div>}
         </div>
       )}
+      </Handover>
     </div>
   )
 }

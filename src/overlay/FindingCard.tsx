@@ -5,7 +5,7 @@ import type { Finding } from './model'
 import { elementGone, useOv } from './store'
 import { CHECK } from './check'
 import { C, EASE_OUT, LINK, R, SP, T, nodeColor, SLOW, reduced } from './tokens'
-import { Btn, Fold, Hold, I, MidEllipsis, Settle, Status, input as via, useScrollFade, wash } from './ui'
+import { Btn, Fold, Hold, I, GLIDE, MidEllipsis, Settle, Status, input as via, useScrollFade, wash } from './ui'
 import { rangeLabel, sameLayout, windowWidth } from './host'
 
 export function promptFor(f: Finding) {
@@ -179,19 +179,19 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
       {detail && fixed && f.fixNote && <FixNote f={f} unfold={sawFix} />}
 
       {threadOpen && (
-        <Fold arriving={unfold}>
+        <Fold arriving={unfold} glide={GLIDE}>
         {/* Padding, not margin, above the rule: a margin would slip out of the fold's height. */}
         <div style={{ paddingTop: SP.block }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: SP.item, paddingTop: SP.block, borderTop: `1px solid ${C.hairline}` }}>
           {/* In the popup the messages scroll inside it, so the reply field and
               Send never fall below the window or behind the notch. */}
           {/* A message or the typing bubble arriving glides the card to its new height instead of jumping. */}
-          <Settle on={`${f.thread.length}|${typing}`}>
+          <Settle on={`${f.thread.length}|${typing}`} glide={GLIDE}>
           <ThreadBox on={!detail} newest={`${f.thread.length}|${typing}`}>
           {f.thread.map((m, i) => (
             // 28px for one line, rounded like the field and buttons under it.
-            <div key={i} style={{ ...BUBBLE, alignSelf: m.from === 'you' ? 'flex-end' : 'flex-start', background: m.from === 'you' ? C.primary : C.fill, color: m.from === 'you' ? C.onPrimary : C.text, animation: i >= firstLen && !grown.current.has(i) ? 'ov-row-in .2s ease' : undefined }}>
-              {grown.current.has(i) ? <Grow><span style={{ animation: `ov-section-in 150ms ${EASE_OUT} both` }}>{m.text}</span></Grow> : m.text}
+            <div key={i} style={{ ...BUBBLE, alignSelf: m.from === 'you' ? 'flex-end' : 'flex-start', background: m.from === 'you' ? C.primary : C.fill, color: m.from === 'you' ? C.onPrimary : C.text, animation: i >= firstLen && !grown.current.has(i) ? `ov-row-in 180ms ${EASE_OUT} ${GLIDE.reveal}ms both` : undefined }}>
+              {grown.current.has(i) ? <Grow><span style={{ animation: `ov-section-in 180ms ${EASE_OUT} ${GLIDE.reveal}ms both` }}>{m.text}</span></Grow> : m.text}
             </div>
           ))}
           {typing && <Typing />}
@@ -291,7 +291,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={fixing || fixed || connecting}
             style={{ justifyContent: 'center', opacity: fixed || fixing || connecting ? 1 : undefined, color: fixed ? C.text2 : undefined }}>
             {/* As wide as what it says: it slides to each new width, and Reply moves with it. */}
-            <Hold hue={fixed ? C.green : undefined}>
+            <Hold quick hue={fixed ? C.green : undefined}>
               {fixed ? 'Fixed' : offer ? (connecting ? 'Connecting…' : 'Connect to fix') : fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
             </Hold>
           </Btn>
@@ -338,7 +338,7 @@ function FixError({ f, folded }: { f: Finding; folded?: boolean }) {
 function FixNote({ f, unfold }: { f: Finding; unfold: boolean }) {
   // Unfolds under the actions (200ms) when you watched the fix land.
   return (
-    <Fold arriving={unfold}>
+    <Fold arriving={unfold} glide={GLIDE}>
       <span style={{ ...T.meta, display: 'block', color: C.text2, paddingTop: SP.part }}>
         <Status color={C.green} ink={C.text2}>{f.fixNote}</Status>
       </span>
@@ -410,7 +410,7 @@ function Grow({ children }: { children: React.ReactNode }) {
     el.style.height = '18px'
     el.style.overflow = 'hidden'
     void el.offsetHeight
-    el.style.transition = `height 200ms ${EASE_OUT}`
+    el.style.transition = `height ${GLIDE.ms}ms ${GLIDE.ease}`
     el.style.height = `${to}px`
     const done = () => {
       el.style.height = ''
@@ -427,7 +427,7 @@ function Grow({ children }: { children: React.ReactNode }) {
 function Typing() {
   return (
     // As tall as a one-line message (11 + 6 + 11), so its answer takes its place without a jump.
-    <div role="status" aria-label="Your agent is replying" style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4, padding: '11px 12px', borderRadius: R.chip, background: C.fill, animation: `ov-row-in 200ms ${EASE_OUT}` }}>
+    <div role="status" aria-label="Your agent is replying" style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4, padding: '11px 12px', borderRadius: R.chip, background: C.fill, animation: `ov-row-in 180ms ${EASE_OUT} ${GLIDE.reveal}ms both` }}>
       {[0, 1, 2].map((i) => (
         // Quicker, and uneven gaps (0, 90, 150ms): reads as busier, less mechanical.
         <span key={i} style={{ width: 6, height: 6, borderRadius: '50%', background: C.text3, animation: `ov-breathe .9s ease-in-out ${[0, 0.09, 0.15][i]}s infinite` }} />

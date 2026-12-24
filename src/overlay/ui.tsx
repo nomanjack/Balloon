@@ -292,7 +292,11 @@ export function BackTitle({ onBack, children }: { onBack: () => void; children: 
  * for what it stood in for): it glides between the two heights, so what's under
  * it moves instead of jumping. `on` names the content.
  */
-export function Settle({ on, children }: { on: unknown; children: ReactNode }) {
+/** A card growing as it takes something new (a message, the fix's note): slower and softer than a row, so it reads as the card opening rather than a jump. */
+// The room opens first and what's new fades in once most of it is there (reveal, ms in), so nothing shows cropped by the edge.
+export const GLIDE = { ms: 360, ease: 'cubic-bezier(0.45, 0, 0.2, 1)', reveal: 250 }
+
+export function Settle({ on, glide, children }: { on: unknown; glide?: typeof GLIDE; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   // Unmeasured until it first lays out; after that it glides from any height, nothing included.
   const was = useRef<number | null>(null)
@@ -305,7 +309,7 @@ export function Settle({ on, children }: { on: unknown; children: ReactNode }) {
     if (from === null || Math.abs(from - to) < 1 || reduced() || input.key) return
     el.style.height = `${from}px`
     void el.offsetHeight
-    el.style.transition = `height ${dur(200)}ms ${EASE_OUT}`
+    el.style.transition = `height ${dur(glide?.ms ?? 200)}ms ${glide?.ease ?? EASE_OUT}`
     el.style.height = `${to}px`
     const done = () => {
       el.style.height = ''
@@ -316,6 +320,54 @@ export function Settle({ on, children }: { on: unknown; children: ReactNode }) {
   }, [on])
   // flow-root: the content's own margins count in the height; clipped so it can't spill while it glides.
   return <div ref={ref} style={{ display: 'flow-root', overflow: 'clip' }}>{children}</div>
+}
+
+/**
+ * One state handing over to another (loading bars to results, checking to the
+ * findings): the old one blurs out in 120ms, then the new one blurs in over
+ * 150ms. With grow, the room glides from the old height to the new one as the
+ * new content comes in. From the keyboard, or with Reduce Motion, it swaps at once.
+ */
+export function Handover({ k, grow, style, children }: { k: string; grow?: boolean; style?: CSSProperties; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [cur, setCur] = useState(k)
+  const last = useRef(children)
+  if (cur === k) last.current = children
+  const outA = useRef<Animation | null>(null)
+  const from = useRef(0)
+  const swapping = useRef(false)
+  useLayoutEffect(() => {
+    if (cur === k) return
+    const el = ref.current
+    if (!el || input.key || reduced()) return setCur(k)
+    const cs = getComputedStyle(el)
+    outA.current?.cancel()
+    const a = el.animate([{ opacity: cs.opacity, filter: cs.filter === 'none' ? 'blur(0px)' : cs.filter }, { opacity: 0, filter: 'blur(2px)' }], { duration: dur(120), easing: 'ease-in', fill: 'forwards' })
+    outA.current = a
+    a.onfinish = () => {
+      from.current = el.offsetHeight
+      swapping.current = true
+      setCur(k)
+    }
+    return () => {
+      a.onfinish = null
+    }
+  }, [k, cur])
+  useLayoutEffect(() => {
+    if (!swapping.current) return
+    swapping.current = false
+    const el = ref.current!
+    outA.current?.cancel()
+    outA.current = null
+    el.animate([{ opacity: 0, filter: 'blur(2px)', transform: 'translateY(2px)' }, { opacity: 1, filter: 'blur(0px)', transform: 'none' }], { duration: dur(150), easing: EASE_OUT, fill: 'backwards' })
+    if (!grow) return
+    const to = el.offsetHeight
+    if (Math.abs(to - from.current) < 1) return
+    el.style.overflow = 'clip'
+    const h = el.animate([{ height: `${from.current}px` }, { height: `${to}px` }], { duration: dur(220), easing: EIO })
+    h.onfinish = () => (el.style.overflow = '')
+  }, [cur]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <div ref={ref} style={grow ? { display: 'flow-root', ...style } : style}>{cur === k ? children : last.current}</div>
 }
 
 /** One line about the page, right under its title. */
@@ -425,6 +477,8 @@ export function Status({ color, ink, children }: { color: string; ink?: string; 
 
 /** Transit's button: the old label goes up and out, then the new one rises in, while the button slides to the new width. */
 const MORPH = { out: 140, in: 200, width: 260, ease: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' }
+// For a label that changes twice in a row (Fix, Fixing…, Fixed): the gap between words stays short.
+const QUICK = { out: 70, in: 150 }
 
 /**
  * A button's label, for buttons that change what they say. The button always
@@ -435,7 +489,8 @@ const MORPH = { out: 140, in: 200, width: 260, ease: 'cubic-bezier(0.25, 0.46, 0
  * change. `hue` washes the words from that colour, and comes and goes with
  * them. Until it settles the button doesn't press in and ignores clicks.
  */
-export function Hold({ children, lead, hue }: { children: string; lead?: ReactNode; hue?: string }) {
+export function Hold({ children, lead, hue, quick }: { children: string; lead?: ReactNode; hue?: string; quick?: boolean }) {
+  const M = quick ? { ...MORPH, ...QUICK } : MORPH
   const box = useRef<HTMLSpanElement>(null)
   const ruler = useRef<HTMLSpanElement>(null)
   const face = useRef<HTMLSpanElement>(null)
@@ -490,7 +545,7 @@ export function Hold({ children, lead, hue }: { children: string; lead?: ReactNo
     face.current!.getAnimations().forEach((x) => x.cancel())
     const out = face.current!.animate(
       [now, rm ? { opacity: 0 } : { opacity: 0, transform: 'translateY(-4px)', filter: 'blur(3px)' }],
-      { duration: dur(rm ? 100 : MORPH.out), easing: 'ease-in', fill: 'forwards' },
+      { duration: dur(rm ? 100 : M.out), easing: 'ease-in', fill: 'forwards' },
     )
     out.onfinish = () => {
       entering.current = true
@@ -512,7 +567,7 @@ export function Hold({ children, lead, hue }: { children: string; lead?: ReactNo
     face.current!.getAnimations().forEach((a) => a.cancel())
     const inn = face.current!.animate(
       [rm ? { opacity: 0 } : { opacity: 0, transform: 'translateY(4px)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }],
-      { duration: dur(rm ? 150 : MORPH.in), easing: MORPH.ease, fill: 'backwards' },
+      { duration: dur(rm ? 150 : M.in), easing: M.ease, fill: 'backwards' },
     )
     inn.onfinish = () => {
       // A newer change may already be on its way out.
@@ -664,7 +719,7 @@ export function useWithLeaving<T extends { id: string }>(items: T[]) {
  * `fade`: no room opening or closing, for a whole list landing at once; the
  * panel's own resize carries the height.
  */
-export function Fold({ leaving, arriving, fade, children }: { leaving?: boolean; arriving?: boolean; fade?: boolean; children: ReactNode }) {
+export function Fold({ leaving, arriving, fade, glide, children }: { leaving?: boolean; arriving?: boolean; fade?: boolean; glide?: typeof GLIDE; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const runs = useRef<Animation[]>([])
   const seen = useRef<boolean | null>(null)
@@ -710,8 +765,8 @@ export function Fold({ leaving, arriving, fade, children }: { leaving?: boolean;
       return
     }
     runs.current = [
-      done(own(el.animate([{ height: moving ? now.height : '0px' }, { height: `${h}px` }], { duration: dur(200), easing: EIO, fill: 'backwards' }))),
-      el.animate([moving ? { opacity: now.opacity, transform: now.transform } : { opacity: '0', transform: 'translateY(-3px)' }, { opacity: '1', transform: 'none' }], { duration: dur(220), easing: EASE_OUT, fill: 'backwards' }),
+      done(own(el.animate([{ height: moving ? now.height : '0px' }, { height: `${h}px` }], { duration: dur(glide?.ms ?? 200), easing: glide?.ease ?? EIO, fill: 'backwards' }))),
+      el.animate([moving ? { opacity: now.opacity, transform: now.transform } : { opacity: '0', transform: 'translateY(-3px)' }, { opacity: '1', transform: 'none' }], { duration: dur(glide ? 180 : 220), delay: glide ? dur(glide.reveal) : 0, easing: EASE_OUT, fill: 'backwards' }),
     ]
   }, [leaving]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
