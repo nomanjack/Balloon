@@ -1524,7 +1524,7 @@ export function SkillDetail({ id }: { id: string }) {
           <CopyLink text={k.path} label="Copy path" copy={copyText} />
         </div>
       )}
-      {k.description && <Desc>{k.description}</Desc>}
+      {k.description && <Desc underTitle={k.tag !== 'missing' && k.tag !== 'error'}>{k.description}</Desc>}
       {/* One block of settings, a divider between each: what it does, how its pins look, where it lives. */}
       {/* The hint runs the row's full width under the label and tabs, so it never wraps beside them. */}
       <Row first={!k.description} style={{ flexWrap: 'wrap', rowGap: 0 }}>

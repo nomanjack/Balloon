@@ -371,8 +371,10 @@ export function Handover({ k, grow, style, children }: { k: string; grow?: boole
 }
 
 /** One line about the page, right under its title. */
-export const Desc = ({ children }: { children: ReactNode }) => (
-  <div data-desc style={{ ...T.meta, color: C.text2, padding: `0 ${SP.item}px`, marginBottom: SP.part, textWrap: 'pretty' }}>{children}</div>
+// A page's description reads with its title: 4px under it, not a block's gap away. Under anything
+// else (a status line), it keeps the gap.
+export const Desc = ({ children, underTitle = true }: { children: ReactNode; underTitle?: boolean }) => (
+  <div data-desc style={{ ...T.meta, color: C.text2, padding: `0 ${SP.item}px`, marginTop: underTitle ? -(SP.part - 4) : 0, marginBottom: SP.part, textWrap: 'pretty' }}>{children}</div>
 )
 
 
