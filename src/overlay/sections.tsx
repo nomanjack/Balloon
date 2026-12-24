@@ -1658,8 +1658,8 @@ const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
   },
 ]
 
-/** "claude-code" reads as the product it is. */
-const agentName = (n: string) => (/claude/i.test(n) ? 'Claude Code' : n)
+/** "claude-code" and "codex-mcp-client" read as the products they are. */
+const agentName = (n: string) => (/claude/i.test(n) ? 'Claude Code' : /codex/i.test(n) ? 'Codex' : n)
 
 /** Text to copy, shown as it will be pasted, with its copy link under it at the right. */
 function Snippet({ text, label }: { text: string; label: string }) {
@@ -1673,12 +1673,12 @@ function Snippet({ text, label }: { text: string; label: string }) {
 }
 
 // Setup is one paste: the agent runs the command, which adds Overlay to the
-// project's .mcp.json. The status line follows the real connection live.
+// project's .mcp.json (.codex/config.toml for Codex). The status line follows the real connection live.
 export function SetupSection() {
   const { s, d } = useOv()
   const root = process.env.NEXT_PUBLIC_BALLOON_ROOT ?? 'balloon'
   const command = DEMO ? `node "${root}/server/balloon-server.mjs" setup` : `npx -y ${PACKAGE} setup`
-  const prompt = `Add Balloon to this project: run ${command} in the project folder. Then tell me to start a new session here, so Balloon connects.`
+  const prompt = `Add Balloon to this project: run ${command} in the project folder (add --codex if you are Codex). Then tell me to start a new session here, so Balloon connects.`
   const agent = s.link?.agent
   const where = agent ? `Connected to ${agentName(agent)}` : s.link ? 'Waiting for your agent' : 'No agent connected'
   const next = agent ? 'You can now run skills on this page.' : s.link ? 'Start a new session in your project.' : 'Paste the prompt below into your agent.'
@@ -1694,8 +1694,10 @@ export function SetupSection() {
       </div>
       <GroupLabel>Paste this into your agent, in your project</GroupLabel>
       <Snippet text={prompt} label="Copy prompt" />
-      <GroupLabel>Or in a terminal, in your project</GroupLabel>
+      <GroupLabel>Or in a terminal, for Claude Code</GroupLabel>
       <Snippet text={command} label="Copy command" />
+      <GroupLabel>Or in a terminal, for Codex</GroupLabel>
+      <Snippet text={`${command} --codex`} label="Copy command" />
     </Body>
   )
 }

@@ -33,15 +33,38 @@ The first time it opens on your page, Balloon looks for one thing worth fixing b
 
 ## Connect your agent
 
-In your project folder:
+Run the setup for your agent in your project folder, then start a new session in that same folder. To use both agents in one project, run both, but connect one at a time: only one session can hold Balloon's port.
+
+### Claude Code
 
 ```bash
 npx -y balloon-help setup
 ```
 
-This adds Balloon to the project's `.mcp.json` and keeps what's already there. Start a new agent session in that folder and approve the `balloon` server. Claude Code reads `.mcp.json` by itself; in any other MCP client, add the command `npx -y balloon-help`.
+This adds Balloon to the project's `.mcp.json` and keeps what's already there. Claude Code asks once whether to use the `balloon` server: approve it.
 
-Then:
+### Codex
+
+```bash
+npx -y balloon-help setup --codex
+```
+
+This adds Balloon to the end of the project's `.codex/config.toml` and changes nothing else in it. Codex ignores that file until you trust the project, so say yes if it asks. It also asks before using Balloon's tools: you can allow them for the session, or always. If Balloon is already in there, the file is left as it is.
+
+If your `config.toml` lists its servers in a way the setup can't safely add to, it changes nothing and prints this for you to add:
+
+```toml
+[mcp_servers.balloon]
+command = "npx"
+args = ["-y", "balloon-help"]
+startup_timeout_sec = 60
+```
+
+### Another MCP client
+
+Add a server that runs `npx -y balloon-help`.
+
+### Then
 
 1. **Run a skill** from the Skills tab, and ask your agent to check Balloon. It reviews the page with that skill, and findings appear as pins.
 2. **Press Fix**, and ask your agent: "fix my Balloon findings". It changes the code and marks each one fixed, with a note.
@@ -49,7 +72,13 @@ Then:
 
 Balloon doesn't start your agent for you: it works when you ask it to. "Fixed" is your agent's word, so look at the change.
 
-Skills are read from `~/.agents/skills`, `~/.claude/skills` and your project's `.claude/skills`. You can also find and install more from [skills.sh](https://skills.sh) in the panel.
+Balloon lists the skills in:
+
+- `~/.agents/skills` and `~/.claude/skills`
+- `.claude/skills` in the folder you started your agent in
+- `.agents/skills` in that folder and in each parent folder up to the repository's root, as Codex does
+
+You can also find and install more from [skills.sh](https://skills.sh) in the panel.
 
 ## What it can see and do
 
@@ -71,11 +100,20 @@ Skills are read from `~/.agents/skills`, `~/.claude/skills` and your project's `
 
 ## Another port
 
-The server uses port 4848. To change it, set `BALLOON_PORT` for the server in `.mcp.json` and pass the same number to the page:
+The server uses port 4848. To change it, set `BALLOON_PORT` for the server and pass the same number to the page. In `.mcp.json`:
 
 ```json
 { "mcpServers": { "balloon": { "command": "npx", "args": ["-y", "balloon-help"], "env": { "BALLOON_PORT": "4900" } } } }
 ```
+
+Or in `.codex/config.toml`, after Balloon's other lines:
+
+```toml
+[mcp_servers.balloon.env]
+BALLOON_PORT = "4900"
+```
+
+In your app:
 
 ```tsx
 <Balloon port={4900} />
