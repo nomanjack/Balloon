@@ -10,7 +10,7 @@
 // Nothing leaves this machine. When the agent quits, the server quits.
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { SKILL_NAME, SOURCE, registryIndexCompact, searchRegistry, skillInfo, warmRegistry } from './registry.mjs'
+import { SKILL_NAME, SOURCE, frontMatter, registryIndexCompact, searchRegistry, skillInfo, warmRegistry } from './registry.mjs'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -145,16 +145,6 @@ function skillFolders(root) {
       }
     }
     level = next
-  }
-  return out
-}
-function frontMatter(text) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
-  const out = {}
-  if (!m) return out
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^(name|description):\s*(.*)$/.exec(line)
-    if (kv) out[kv[1]] = kv[2].trim().replace(/^['"]|['"]$/g, '')
   }
   return out
 }

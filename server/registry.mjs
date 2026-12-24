@@ -169,24 +169,39 @@ async function text(url, ms = 4000) {
   }
 }
 
-/** Frontmatter fields (name, description) and the body. Handles quoted, folded (>) and literal (|) values. */
-function parseSkillMd(md) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(md)
-  if (!m) return { fields: {}, body: md }
-  const fields = {}
+/** The name and description at the top of a SKILL.md, each as one line: YAML lets them run over several (`>`, `|`, or indented lines). */
+export function frontMatter(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
+  const out = {}
+  if (!m) return out
   const lines = m[1].split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
-    const kv = /^([A-Za-z_-]+):\s*(.*)$/.exec(lines[i])
+    const kv = /^(name|description):(?:\s+(.*))?$/.exec(lines[i])
     if (!kv) continue
-    let v = kv[2].trim()
-    if (v === '>' || v === '|' || v === '>-' || v === '|-' || v === '') {
-      const more = []
-      while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1])) more.push(lines[++i].trim())
-      v = more.join(v.startsWith('|') ? '\n' : ' ')
-    }
-    fields[kv[1]] = v.replace(/^(['"])([\s\S]*)\1$/, '$2')
+    const first = (kv[2] ?? '').trim()
+    const more = []
+    while (i + 1 < lines.length && /^(\s|$)/.test(lines[i + 1])) more.push(lines[++i])
+    const block = /^[>|][-+\d]*(\s+#.*)?$/.test(first)
+    const value = (block ? more : [first, ...more]).join(' ').replace(/\s+/g, ' ').trim()
+    out[kv[1]] = block ? value : unquote(value)
   }
-  return { fields, body: m[2] }
+  return out
+}
+function unquote(v) {
+  const q = /^"((?:[^"\\]|\\.)*)"|^'((?:[^']|'')*)'/.exec(v)
+  if (!q) return v
+  if (q[2] !== undefined) return q[2].replace(/''/g, "'").trim()
+  try {
+    return JSON.parse(`"${q[1]}"`).replace(/\s+/g, ' ').trim()
+  } catch {
+    return q[1]
+  }
+}
+
+/** Its name and description, and the body under them. */
+function parseSkillMd(md) {
+  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?([\s\S]*)$/.exec(md)
+  return { fields: frontMatter(md), body: m ? m[1] : md }
 }
 
 async function findSkillMd(source, name) {

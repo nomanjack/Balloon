@@ -1,6 +1,6 @@
 {
   "name": "balloon-help",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Design review on your running app. Pins what your skills find to the exact element, and hands fixes to your coding agent.",
   "license": "MIT",
   "keywords": [
