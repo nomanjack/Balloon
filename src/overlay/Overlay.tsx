@@ -11,11 +11,12 @@ import { CHECK, firstLook, met, setMet } from './check'
 import { Notch } from './Notch'
 import { Panel } from './Panel'
 import { Pins } from './Pins'
+import { DEMO } from './demo'
 import { StateControl } from './StateControl'
 import { ScenarioDriver } from './scenarios'
 import { findingsForSkill } from '../../mock/findings'
 import { agentReply, fixNoteFor, promptFor } from './FindingCard'
-import { getSkills, getStatus, sendFindings, sendReply, sendRun, sendStop, type LinkItem } from './agentLink'
+import { setPort, getSkills, getStatus, sendFindings, sendReply, sendRun, sendStop, type LinkItem } from './agentLink'
 import { allAnimations, hiddenNow, origin, ovQuery, peek, setOvRoot, windowWidth } from './host'
 
 const RUN_MS = 6000
@@ -72,7 +73,8 @@ function glide(top: number, stale: () => boolean, done: () => void) {
   requestAnimationFrame(step)
 }
 
-export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
+export function Overlay({ stateControl = true, port }: { stateControl?: boolean; /** Where your agent's Balloon server listens, when it isn't 4848. */ port?: number }) {
+  setPort(port)
   const [raw, dispatch] = useReducer(reducer, undefined, initialState)
   // Hover goes to its own store, so a row under the pointer redraws only the
   // pins. Anything that swaps the rows out clears it.
@@ -174,7 +176,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
 
   // With "Fixes: fail" in the State control, a fix comes back with a reason
   // (every other one, for Fix all) instead of landing.
-  const settleFix = useCallback((id: string, fails: boolean) => {
+  const settleFix = useCallback(!DEMO ? () => {} : (id: string, fails: boolean) => {
     const st = sRef.current
     if (!fails) {
       const f = st.findings.find((x) => x.id === id)
@@ -208,13 +210,14 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
       })
       return
     }
-    if (!sRef.current.agent) return
-    // The agent is "typing" until its reply lands.
-    d({ type: 'typing', id })
-    later(1100, () => {
-      d({ type: 'reply', id, from: 'agent', text: agentReply(f, text) })
-      d({ type: 'typing', id: null })
-    })
+    if (DEMO && sRef.current.agent) {
+      // The agent is "typing" until its reply lands.
+      d({ type: 'typing', id })
+      later(1100, () => {
+        d({ type: 'reply', id, from: 'agent', text: agentReply(f, text) })
+        d({ type: 'typing', id: null })
+      })
+    }
   }, [])
   const fix = useCallback((id: string) => {
     if (link.current.on) {
@@ -222,6 +225,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
       if (f) send([f])
       return
     }
+    if (!DEMO) return
     d({ type: 'finding', id, patch: { status: 'fixing' } })
     later(1400 + Math.random() * 500, () => settleFix(id, sRef.current.proto.fixes === 'fail'))
   }, [settleFix, send])
@@ -255,6 +259,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
       })
       return
     }
+    if (!DEMO) return
     d({ type: 'runStart', label, skillIds })
     const slot = RUN_MS / skillIds.length
     const failAt = st.proto.outcome === 'fail' && !retry ? (skillIds.length > 1 ? 1 : 0) : -1
@@ -316,6 +321,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
 
   const fixAll = useCallback(() => {
     if (link.current.on) return void send(visibleFindings(sRef.current).filter((f) => f.status === 'open'))
+    if (!DEMO) return
     visibleFindings(sRef.current)
       .filter((f) => f.status === 'open')
       .forEach((f, i) => {
@@ -344,7 +350,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
           d({ type: 'flash', flash: null })
           const p = sRef.current.pending
           if (p) later(50, () => startRunRef.current(p.label, p.skillIds))
-        } else if (link.current.on || st) {
+        } else if (!DEMO || link.current.on || st) {
           d({ type: 'connectFailed', reason: 'Your agent isn’t running Balloon. Add it to your agent’s MCP settings and start a session.' })
         } else connectMock()
       })
@@ -846,7 +852,7 @@ export function Overlay({ stateControl = true }: { stateControl?: boolean }) {
             <Pins />
             <Panel />
             <Notch />
-            {FRAME ? <ScenarioDriver /> : stateControl && <StateControl />}
+            {DEMO && (FRAME ? <ScenarioDriver /> : stateControl && <StateControl />)}
           </div>
         </Ctx.Provider>,
         shadow,

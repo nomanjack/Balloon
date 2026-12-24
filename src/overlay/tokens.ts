@@ -1,3 +1,4 @@
+import { DEMO } from './demo'
 // Overlay design tokens. Every colour is a CSS custom property so the theme is
 // a variable swap on the overlay root (the pattern from linted's tokens.ts).
 
@@ -216,13 +217,13 @@ export const TAB = { fontVariantNumeric: 'tabular-nums' as const }
  * Review frames: /?frame=1&state=<id>&theme=light|dark opens straight into one
  * state and holds it (no timers clear it), without reading or saving prefs.
  */
-const QS = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search)
+const QS = !DEMO || typeof window === 'undefined' ? null : new URLSearchParams(window.location.search)
 export const FRAME = !!QS?.has('frame')
 /** ?first: as if this browser had never seen Balloon. */
 export const FIRST = !!QS?.has('first')
 export const FRAME_STATE = QS?.get('state') ?? null
 export const FRAME_THEME = QS?.get('theme') === 'dark' ? 'dark' : QS?.get('theme') === 'light' ? 'light' : null
-export const SLOW = typeof window === 'undefined' ? 1 : Math.max(1, Number(new URLSearchParams(window.location.search).get('slow')) || 1)
+export const SLOW = Math.max(1, Number(QS?.get('slow')) || 1)
 export const EASE_POP = 'cubic-bezier(0.34,1.56,0.64,1)'
 export const EASE_PIN = 'cubic-bezier(0.22,1,0.36,1)'
 // The iamnoman notch's container spring (stiffness 400, damping 30, ζ 0.75):

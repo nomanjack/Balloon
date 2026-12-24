@@ -6,6 +6,7 @@ import type { Finding, NewFinding, Skill, SkillMode, SkillColor } from './model'
 import { windowWidth } from './host'
 import { CHECK } from './check'
 import type { RegistrySkill } from './registry'
+import { DEMO } from './demo'
 import { mockSkills } from '../../mock/skills'
 import { presetFindings } from '../../mock/findings'
 
@@ -164,9 +165,9 @@ export function initialState(): State {
     section: 'skills',
     sub: null,
     size: 'compact',
-    agent: true,
+    agent: DEMO,
     agentConnecting: false,
-    skills: mockSkills(proto.skills),
+    skills: DEMO ? mockSkills(proto.skills) : [],
     findings: [],
     nextN: 1,
     numbers: {},

@@ -3,7 +3,7 @@ import { Component, createRef, memo, useCallback, useEffect, useLayoutEffect, us
 import { createPortal } from 'react-dom'
 import { useOv, unseenCount, type Section } from './store'
 import { C, DRAWER, EASE_OUT, FRAME, EIO, M, N, NOTCH_H, PANEL_GAP, PANEL_W, PRESS, R, RAIL_W, SLOW, SP, T, TAB, TIP_SHADOW, Z, canExpand, fit, reduced } from './tokens'
-import { I, enterLeave, forgetPages, input, tween } from './ui'
+import { I, INERT, enterLeave, forgetPages, input, tween } from './ui'
 import { ConfirmSection, FindingsSection, RegistrySection, SettingsSection, SetupSection, ShortcutsSection, SkillDetail, SkillsSection, RegistryDetail } from './sections'
 import { ovQuery } from './host'
 
@@ -450,7 +450,7 @@ class PageSwap extends Component<{ k: string; dir: number; mode: SwapMode; page:
     return (
       <>
         {this.props.children}
-        <div ref={this.host} aria-hidden inert style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
+        <div ref={this.host} aria-hidden inert={INERT} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
       </>
     )
   }

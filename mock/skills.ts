@@ -2,8 +2,6 @@
 // folders below.
 import type { Skill } from '../src/overlay/model'
 
-export const SEARCHED_FOLDERS = ['~/.agents/skills', '~/.claude/skills', '.claude/skills in this project']
-
 const H = '~/.agents/skills'
 const C = '~/.claude/skills'
 const P = 'This project'

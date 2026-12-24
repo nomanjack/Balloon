@@ -1,10 +1,13 @@
 'use client'
-import { Component, createRef, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Component, createRef, useEffect, useLayoutEffect, useRef, useState, version, type CSSProperties, type ReactNode } from 'react'
 import { C, EASE_OUT, EIO, FRAME, LINK, MONO, PRESS, R, SLOW, SP, T, TAB, inkOf, onMark, reduced } from './tokens'
 import {
   ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, Folder, Globe,
   LayoutGrid, List, Play, Search, Shrink, Sliders, Stop, X,
 } from 'kubai-icons-react/line'
+
+/** React 19 takes a boolean; React 18 only passes on a string. */
+export const INERT = (parseInt(version) >= 19 ? true : '') as boolean
 
 // ── Icons: Kubai Icons, line style (MIT), 24 grid, 2px rounded stroke ───────
 // Play and Stop use the filled variant: at 7–10px an outline thins to a
@@ -504,8 +507,10 @@ export function Hold({ children, lead, hue, quick }: { children: string; lead?: 
   const entering = useRef(false)
 
   const fitTo = (animate: boolean) => {
-    const b = box.current!
-    const w = ruler.current!.offsetWidth
+    const b = box.current
+    // The button can go away in the middle of a change (an alert closing as your agent connects).
+    if (!b || !ruler.current) return
+    const w = ruler.current.offsetWidth
     b.style.transition = animate && !reduced() ? `width ${dur(MORPH.width)}ms ${MORPH.ease}` : 'none'
     b.style.width = `${w}px`
   }
@@ -645,7 +650,7 @@ export class Leave extends Component<{ k: React.Key | null; enter?: boolean; sty
         <div ref={this.live} style={{ height: '100%', ...row }}>
           {children}
         </div>
-        <div ref={this.host} aria-hidden inert style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
+        <div ref={this.host} aria-hidden inert={INERT} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
       </div>
     )
   }

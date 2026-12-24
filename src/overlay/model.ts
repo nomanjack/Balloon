@@ -73,3 +73,5 @@ export interface Skill {
   copies?: number
 }
 
+/** Where the server looks for skills (readSkills in server/balloon-server.mjs). */
+export const SEARCHED_FOLDERS = ['~/.agents/skills', '~/.claude/skills', '.claude/skills in this project']

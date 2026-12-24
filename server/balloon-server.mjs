@@ -17,6 +17,8 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
+const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+
 // ── Setup: `node balloon-server.mjs setup [project folder]` ─────────────────
 // Adds Balloon to the project's .mcp.json (keeping everything else in it), so
 // an agent started in that folder starts Balloon. Then exits.
@@ -33,7 +35,9 @@ if (process.argv[2] === 'setup') {
       process.exit(1)
     }
   }
-  const entry = { command: 'node', args: [me] }
+  // Installed from npm (or run with npx): start it by name, so the entry works on every machine
+  // that has the project. From a copy of the repo: by its path.
+  const entry = /[\\/]node_modules[\\/]/.test(me) ? { command: 'npx', args: ['-y', PKG.name] } : { command: 'node', args: [me] }
   // It was called overlay before: that entry becomes this one.
   const { overlay: old, ...others } = config.mcpServers ?? {}
   const ours = JSON.stringify(old?.args ?? '').includes('overlay-server.mjs')
@@ -51,7 +55,7 @@ if (process.argv[2] === 'setup') {
 }
 
 const PORT = Number(process.env.BALLOON_PORT || process.env.OVERLAY_PORT || 4848)
-const VERSION = '0.1.0'
+const VERSION = PKG.version
 const log = (...a) => process.stderr.write(`[balloon] ${a.join(' ')}\n`)
 
 /**
@@ -133,6 +137,9 @@ let agent = null
 // JSON body forces a preflight that this check answers.)
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
 
+// And only by this machine's own names: a site that points its domain at 127.0.0.1 still says its own name here.
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
+
 const MAX_BODY = 512 * 1024
 /** Set when the port is taken, so the agent's tool calls can say why. */
 let httpError = null
@@ -203,6 +210,7 @@ function send(res, status, body, origin) {
 
 const server = http.createServer((req, res) => {
   const origin = req.headers.origin
+  if (!LOCAL_HOST.test(req.headers.host ?? '')) return send(res, 403, { error: 'Only this machine can talk to Balloon' })
   if (origin && !LOCAL.test(origin)) return send(res, 403, { error: 'Only pages on this machine can talk to Balloon' })
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {

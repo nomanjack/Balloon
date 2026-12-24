@@ -3,7 +3,8 @@ import { Fragment, isValidElement, startTransition, useEffect, useLayoutEffect, 
 import type { Finding, Skill, SkillColor, SkillMode } from './model'
 import type { Ask } from './store'
 import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings, looked } from './store'
-import { SEARCHED_FOLDERS } from '../../mock/skills'
+import { DEMO, PACKAGE } from './demo'
+import { SEARCHED_FOLDERS } from './model'
 import { C, EASE_OUT, EIO, EXPAND_ON, FRAME, LINK, M, MONO, PRESS, R, SKILL_HUE, SLOW, SP, T, TAB, inkOf, nodeColor, reduced } from './tokens'
 import { BackTitle, Btn, CopyLink, Desc, Handover, GroupLabel, Header, Hold, I, Kbd, Leave, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
 import { Illustration, type SceneId } from './Illustration'
@@ -1219,7 +1220,7 @@ export function RegistrySection() {
   // A tab that only searches: the field is ready to type into. Not inside a
   // /review frame, where it would pull focus from the page around it.
   useEffect(() => {
-    if (!new URLSearchParams(location.search).has('frame')) inputRef.current?.focus({ preventScroll: true })
+    if (!FRAME) inputRef.current?.focus({ preventScroll: true })
   }, [])
   // New words, new list: start it from the top.
   const nq = normQuery(q)
@@ -1432,7 +1433,13 @@ export function SkillsSection() {
               <Skeleton />
             </>
           )}
-          {!scanning && s.skills.length === 0 && (
+          {/* Your skill folders are read by the server your agent starts: without it, "none installed" would be a guess. */}
+          {!scanning && !DEMO && !s.link && s.skills.length === 0 && (
+            <Empty scene="noagent" title="No agent connected" sub="Connect your coding agent to see your skills.">
+              <EmptyBtn onClick={() => d({ type: 'open', section: 'settings', sub: { kind: 'setup' } })}>Set up your agent</EmptyBtn>
+            </Empty>
+          )}
+          {!scanning && (DEMO || s.link) && s.skills.length === 0 && (
             <>
               <Empty scene="noskills" title="No skills installed" sub={`Nothing in your ${folders.length} skill folder${folders.length === 1 ? '' : 's'} yet.`} full={`Looked in ${folders.join(', ')}.`}>
                 {adding ? (
@@ -1464,9 +1471,14 @@ export function SkillsSection() {
                     </Btn>
                   </form>
                 ) : (
-                  <EmptyBtn onClick={() => setAdding(true)} icon={I.folder(14)}>
-                    Add folder
-                  </EmptyBtn>
+                  // The server reads its own three folders, so adding one only works in the demo.
+                  DEMO ? (
+                    <EmptyBtn onClick={() => setAdding(true)} icon={I.folder(14)}>
+                      Add folder
+                    </EmptyBtn>
+                  ) : (
+                    <EmptyBtn onClick={() => d({ type: 'section', section: 'registry' })}>Search skills.sh</EmptyBtn>
+                  )
                 )}
               </Empty>
             </>
@@ -1665,7 +1677,7 @@ function Snippet({ text, label }: { text: string; label: string }) {
 export function SetupSection() {
   const { s, d } = useOv()
   const root = process.env.NEXT_PUBLIC_BALLOON_ROOT ?? 'balloon'
-  const command = `node "${root}/server/balloon-server.mjs" setup`
+  const command = DEMO ? `node "${root}/server/balloon-server.mjs" setup` : `npx -y ${PACKAGE} setup`
   const prompt = `Add Balloon to this project: run ${command} in the project folder. Then tell me to start a new session here, so Balloon connects.`
   const agent = s.link?.agent
   const where = agent ? `Connected to ${agentName(agent)}` : s.link ? 'Waiting for your agent' : 'No agent connected'

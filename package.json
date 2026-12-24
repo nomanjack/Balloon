@@ -1,23 +1,69 @@
 {
-  "name": "balloon",
-  "private": true,
+  "name": "balloon-help",
   "version": "0.1.0",
+  "description": "Design review on your running app. Pins what your skills find to the exact element, and hands fixes to your coding agent.",
+  "license": "MIT",
+  "keywords": [
+    "design-review",
+    "devtools",
+    "react",
+    "mcp",
+    "claude-code",
+    "skills",
+    "overlay",
+    "accessibility"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nomanjack/Balloon.git"
+  },
+  "homepage": "https://github.com/nomanjack/Balloon#readme",
+  "bugs": "https://github.com/nomanjack/Balloon/issues",
+  "type": "module",
+  "sideEffects": [
+    "./src/overlay/saved.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "production": "./dist/off.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "balloon-help": "server/balloon-server.mjs"
+  },
+  "files": [
+    "dist",
+    "server/balloon-server.mjs",
+    "server/registry.mjs"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "next dev -p 3210",
-    "build": "next build",
-    "typecheck": "tsc --noEmit"
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:demo": "next build",
+    "prepack": "npm run typecheck && npm run build"
   },
-  "dependencies": {
-    "kubai-icons-react": "0.23.1",
-    "next": "^15.5.29",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "agentation": "^3.1.2",
+    "esbuild": "^0.28.2",
+    "kubai-icons-react": "0.23.1",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^6.0.3"
   }
 }

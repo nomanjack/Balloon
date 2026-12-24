@@ -10,6 +10,7 @@
 //   the prototype's dev server (/api/skills-search). A route that failed is
 //   skipped for 30s.
 // - Each request times out at 6s. Offline and rate limits are their own errors.
+import { DEMO } from './demo'
 import { ENDPOINT } from './agentLink'
 
 export interface RegistrySkill {
@@ -136,7 +137,7 @@ export function loadIndex() {
     return body.skills
   }
   tryRoute(`${ENDPOINT}/registry?index=1`)
-    .catch(() => tryRoute('/api/skills-search?index=1'))
+    .catch((e) => (DEMO ? tryRoute('/api/skills-search?index=1') : Promise.reject(e)))
     .then((rows) => {
       const at = Date.now()
       fill(rows, at)
@@ -177,7 +178,7 @@ async function fetchVia(q: string): Promise<RegistryResult> {
   const now = Date.now()
   const routes: ['server' | 'web', string][] = [
     ['server', `${ENDPOINT}/registry?${qs}`],
-    ['web', `/api/skills-search?${qs}`],
+    ...(DEMO ? [['web', `/api/skills-search?${qs}`] as ['web', string]] : []),
   ]
   let lastError: RegistryResult | null = null
   for (const [name, url] of routes) {
@@ -225,7 +226,9 @@ export function warm() {
   loadIndex()
   if (Date.now() - warmedAt < 60_000) return
   warmedAt = Date.now()
-  fetch(`${ENDPOINT}/registry?warm=1`, { cache: 'no-store' }).catch(() => fetch('/api/skills-search?warm=1', { cache: 'no-store' }).catch(() => {}))
+  fetch(`${ENDPOINT}/registry?warm=1`, { cache: 'no-store' }).catch(() => {
+    if (DEMO) fetch('/api/skills-search?warm=1', { cache: 'no-store' }).catch(() => {})
+  })
 }
 
 /** Installs with the skills CLI through your agent's Overlay server. Null when the server isn't running. */
@@ -273,7 +276,7 @@ export function skillInfo(s: RegistrySkill): Promise<SkillInfoResult> {
     const qs = `source=${encodeURIComponent(s.source)}&name=${encodeURIComponent(s.name)}`
     p = (async (): Promise<SkillInfoResult> => {
       let last: SkillInfoResult | null = null
-      for (const url of [`${ENDPOINT}/skill-info?${qs}`, `/api/skill-info?${qs}`]) {
+      for (const url of [`${ENDPOINT}/skill-info?${qs}`, ...(DEMO ? [`/api/skill-info?${qs}`] : [])]) {
         try {
           const r = await fetch(url, { cache: 'no-store' })
           const body = (await r.json()) as SkillInfoResult
