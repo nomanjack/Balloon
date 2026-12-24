@@ -339,7 +339,6 @@ export const GLOBAL_CSS = `
 [data-overlay-root] ::selection { background: var(--ov-fill2); }
 /* A page title and what follows it: its description sits close, its first section one part away. */
 [data-head] { margin-bottom: ${SP.part}px; }
-[data-head]:has(+ [data-desc]) { margin-bottom: 0; }
 [data-label] { margin: ${SP.section}px ${SP.item}px ${SP.label}px; }
 /* Folds keep their margins in, so the gaps that used to collapse into each other are taken off here. */
 [data-fold] > [data-label] { margin-top: ${SP.section - SP.line}px; }
