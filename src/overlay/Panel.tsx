@@ -531,8 +531,6 @@ const Rail = memo(function Rail({ onHeight }: { onHeight: (h: number) => void })
   }
 
   const badge = s.section === 'findings' && !s.sub ? 0 : unseenCount(s)
-  const run = s.run
-  const progress = run ? (run.statuses.filter((x) => x === 'done' || x === 'failed').length + 0.5) / run.statuses.length : 0
   // Icon-only in every size: labels come from the hover tip, with their key.
   const width = RAIL_W
 
@@ -618,24 +616,6 @@ const Rail = memo(function Rail({ onHeight }: { onHeight: (h: number) => void })
             </span>
           ) : it.id === 'skills' ? (
             <>
-              {run && (
-                <svg width="36" height="36" viewBox="0 0 36 36" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} aria-hidden>
-                  <circle cx="18" cy="18" r="16" fill="none" stroke={C.fill} strokeWidth="2" />
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="16"
-                    fill="none"
-                    stroke={C.text}
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeDasharray={100.5}
-                    strokeDashoffset={100.5 * (1 - progress)}
-                    transform="rotate(-90 18 18)"
-                    style={{ transition: 'stroke-dashoffset 600ms linear' }}
-                  />
-                </svg>
-              )}
               {!s.agent && <span style={{ position: 'absolute', top: 4, right: 4, width: 7, height: 7, borderRadius: '50%', background: C.orange, boxShadow: `0 0 0 2px ${C.panel}` }} />}
             </>
           ) : null
