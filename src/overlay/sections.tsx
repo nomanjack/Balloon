@@ -4,7 +4,7 @@ import type { Finding, Skill, SkillColor, SkillMode } from './model'
 import type { Ask } from './store'
 import { canRun, elementGone, groupFindings, hover, isFromLastRun, modeFor, otherPages, rerunTarget, skillName, useOv, visibleFindings, looked } from './store'
 import { SEARCHED_FOLDERS } from '../../mock/skills'
-import { C, EASE_OUT, EIO, EXPAND_ON, FRAME, LINK, M, MONO, PRESS, R, SEV_COLOR, SKILL_HUE, SLOW, SP, T, TAB, inkOf, nodeColor, reduced } from './tokens'
+import { C, EASE_OUT, EIO, EXPAND_ON, FRAME, LINK, M, MONO, PRESS, R, SKILL_HUE, SLOW, SP, T, TAB, inkOf, nodeColor, reduced } from './tokens'
 import { BackTitle, Btn, CopyLink, Desc, Handover, GroupLabel, Header, Hold, I, Kbd, Leave, Mark, Row, input, Seg, Skeleton, Status, Sub, Switch, Tag, keepValue, keptValue, useKeep, useWithLeaving, Fold, Collapse, enterLeave, useScrollFade } from './ui'
 import { Illustration, type SceneId } from './Illustration'
 import { FindingCard, promptFor } from './FindingCard'
@@ -637,8 +637,8 @@ function FindingGroups({ groups, compact, flush, selectedId, onRow }: { groups: 
         <Fold key={g.id} leaving={leaving} arriving={arriving} fade={arriving && (atOnce || g.items.length > 2)}>
           <GroupLabel style={flush && i === 0 ? { marginTop: 0 } : undefined}>
             {g.label}
-            {/* The count in a faint wash of the group's colour. */}
-            <span style={{ marginLeft: 6, padding: '0 6px', borderRadius: 6, background: `color-mix(in srgb, ${SEV_COLOR[g.severity]} 16%, transparent)`, color: C.text2 }}>{g.open}</span>
+            {/* The count, plain, a step brighter than the label. */}
+            <span style={{ marginLeft: 6, color: C.text2 }}>{g.open}</span>
           </GroupLabel>
           <FindingRows items={g.items} compact={compact} selectedId={selectedId} onRow={onRow} />
         </Fold>
