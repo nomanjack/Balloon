@@ -281,3 +281,8 @@ export function describe(el: HTMLElement): { selector: string; label: string; co
     }
   })
 }
+
+/** Something they pointed at to borrow from. */
+export const reference = (el: HTMLElement, word: string) => ({ word, label: nameOf(el), html: markup(el, 10_000), rules: rulesFor(el, 10_000) })
+
+export const wholePage = () => document.querySelector<HTMLElement>('main') ?? document.body.querySelector<HTMLElement>(':scope > :not([data-overlay], script, style)')

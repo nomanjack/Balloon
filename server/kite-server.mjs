@@ -35,7 +35,7 @@ try {
 } catch {}
 
 const clients = new Set()
-const publicJob = ({ context, ...j }) => ({ ...j, takes: j.takes.map(({ brief, lens, ...t }) => t) })
+const publicJob = ({ context, ...j }) => ({ ...j, takes: j.takes.map(({ brief, lens, refs, ...t }) => t) })
 const snapshot = () => `data: ${JSON.stringify({ project: basename(ROOT), jobs: jobs.map(publicJob) })}\n\n`
 let due = null
 function changed() {
@@ -144,6 +144,8 @@ function pump() {
     })
   }
 }
+/** Things on the page they pointed at while talking, besides the element itself. */
+const cleanRefs = (list) => (Array.isArray(list) ? list : []).slice(0, 5).map((r) => ({ word: text(r?.word, 60), label: text(r?.label, 120), html: text(r?.html, 10_000), rules: text(r?.rules, 10_000) }))
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '')
 
 async function draw(job, take) {
@@ -279,13 +281,14 @@ const routes = {
       id: randomUUID().slice(0, 8),
       kind: b.kind,
       brief: text(b.brief, 4000).trim(),
+      spoken: b.spoken === true,
       label: text(b.label, 120),
       selector: text(b.selector, 1000),
       page: text(c.path, 500),
       at: Date.now(),
       kept: null,
       context: { path: text(c.path, 500), width: Number(c.width) || 0, viewport: Number(c.viewport) || 0, html: text(c.html, 60_000), around: text(c.around, 6000), rules: text(c.rules, 60_000), vocabulary: text(c.vocabulary, 8000) },
-      takes: list.map(([n, brief]) => newTake(n, brief, { lens: names.filter((x) => x !== n) })),
+      takes: list.map(([n, brief]) => newTake(n, brief, { lens: names.filter((x) => x !== n), refs: cleanRefs(b.refs), spoken: b.spoken === true })),
     }
     jobs.unshift(job)
     jobs = jobs.slice(0, 30)
@@ -298,7 +301,7 @@ const routes = {
     const ask = text(b.ask, 4000).trim()
     if (!from || !ask) return 'Needs a finished take and what to change'
     const n = job.takes.filter((t) => t.from).length + 1
-    const take = newTake(`Riff ${n}`, `Start from the take “${from.name}”.`, { from: from.id, ask })
+    const take = newTake(`Riff ${n}`, `Start from the take “${from.name}”.`, { from: from.id, ask, refs: cleanRefs(b.refs), spoken: b.spoken === true })
     job.takes.push(take)
     start(job, [take])
     return { id: take.id }

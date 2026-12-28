@@ -10,12 +10,13 @@ import { BackTitle, Btn, CopyLink, Desc, Handover, GroupLabel, Header, Hold, I, 
 import { Illustration, type SceneId } from './Illustration'
 import { FindingCard, promptFor } from './FindingCard'
 import { ovQuery } from './host'
+import { useExt } from './extension'
 import { formatInstalls, fresh, install as installFromRegistry, installCommand, normalize as normQuery, peek, peekInfo, remember as rememberResults, search as searchRegistry, skillInfo as fetchSkillInfo, warm as warmRegistry, type RegistryError, type RegistrySkill, type SkillInfoResult } from './registry'
 
 // ── Shared scroll body + footer ──────────────────────────────────────────────
 
 
-function Body({ children, footer, notice, pad = true }: { children: ReactNode; footer?: ReactNode; notice?: ReactNode; pad?: boolean }) {
+export function Body({ children, footer, notice, pad = true }: { children: ReactNode; footer?: ReactNode; notice?: ReactNode; pad?: boolean }) {
   const fade = useScrollFade()
   const { get } = useOv()
   // Come back to the same scroll position after a drill-in.
@@ -49,7 +50,7 @@ function Foot({ children }: { children: ReactNode }) {
  * Copy: a title of about 20 characters that states a fact, a line of about 40
  * that says what to do about it. Anything longer is cut short, in full on hover.
  */
-function Empty({ scene, progress, waiting, title, sub, full, fadeIn, children }: { scene: SceneId; progress?: number; waiting?: boolean; fadeIn?: string; title: ReactNode; sub: string; full?: string; children?: ReactNode }) {
+export function Empty({ scene, progress, waiting, title, sub, full, fadeIn, children }: { scene: SceneId; progress?: number; waiting?: boolean; fadeIn?: string; title: ReactNode; sub: string; full?: string; children?: ReactNode }) {
   return (
     <div data-empty style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: `${SP.block}px ${SP.block}px ${SP.section}px`, marginBlock: 'auto', animation: fadeIn }}>
       <Illustration scene={scene} progress={progress} waiting={waiting} />
@@ -72,7 +73,7 @@ function EmptyWords({ title, sub, full }: { title: ReactNode; sub: string; full?
   )
 }
 /** The one button of an empty screen: as wide as its label. It's centred, so its width moves nothing else. An icon weighs less than a letter, so its side is tighter: `ink` is the empty space the icon's own box adds there. */
-function EmptyBtn({ onClick, icon, ink = 0, disabled, children }: { onClick: () => void; icon?: ReactNode; ink?: number; disabled?: boolean; children: ReactNode }) {
+export function EmptyBtn({ onClick, icon, ink = 0, disabled, children }: { onClick: () => void; icon?: ReactNode; ink?: number; disabled?: boolean; children: ReactNode }) {
   return (
     <Btn onClick={onClick} disabled={disabled} style={{ maxWidth: '100%', padding: icon ? `0 14px 0 ${12 - ink}px` : '0 14px' }}>
       {icon && <span style={{ display: 'flex', flexShrink: 0, marginRight: -ink }}>{icon}</span>}
@@ -1662,7 +1663,7 @@ const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
 const agentName = (n: string) => (/claude/i.test(n) ? 'Claude Code' : /codex/i.test(n) ? 'Codex' : n)
 
 /** Text to copy, shown as it will be pasted, with its copy link under it at the right. */
-function Snippet({ text, label }: { text: string; label: string }) {
+export function Snippet({ text, label }: { text: string; label: string }) {
   const { copyText } = useOv()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: SP.line, margin: `0 ${SP.item}px` }}>
@@ -1704,12 +1705,13 @@ export function SetupSection() {
 
 export function ShortcutsSection() {
   const { d } = useOv()
+  const groups = useExt()?.shortcuts ?? SHORTCUTS
   return (
     <Body>
       <Header>
         <BackTitle onBack={() => d({ type: 'sub', sub: null })}>Shortcuts</BackTitle>
       </Header>
-      {SHORTCUTS.map((g) => (
+      {groups.map((g) => (
         <Fragment key={g.name}>
           <GroupLabel>{g.name}</GroupLabel>
           {g.keys.map(([l, k], i) => (

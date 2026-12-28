@@ -123,7 +123,7 @@ Only one agent session can use a port at a time.
 
 ## Working on Balloon
 
-See [DEVELOPMENT.md](https://github.com/nomanjack/Balloon/blob/main/DEVELOPMENT.md).
+See [DEVELOPMENT.md](https://github.com/nomanjack/Balloon/blob/main/DEVELOPMENT.md). For Kite, the voice-first design tool built from it, see [KITE.md](https://github.com/nomanjack/Balloon/blob/main/KITE.md).
 
 ## License
 

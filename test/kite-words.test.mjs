@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { command, kindOf, pointers } from '../src/kite/words.ts'
+
+const said = (t) => pointers(t).map((p) => `${p.word}:${p.role}`)
+
+test('pointing words, what they name, and which ones are only borrowed from', () => {
+  assert.deepEqual(said('Make this table calmer, like that list'), ['this table:change', 'that list:borrow'])
+  assert.deepEqual(said('move this over here'), ['this:change', 'here:change'])
+  assert.deepEqual(said('make that bigger'), ['that:change'])
+  assert.deepEqual(said('these cards should match those'), ['these cards:change', 'those:borrow'])
+})
+test('grammar is not pointing', () => {
+  assert.deepEqual(said('a table that shows what is late'), [])
+  assert.deepEqual(said('there is too much going on in this section'), ['this section:change'])
+})
+test('commands are the whole of what was said', () => {
+  const takes = ['Refine', 'Rethink', 'Leap']
+  const c = (t) => command(t, takes)
+  assert.deepEqual(c('Next.'), { do: 'next' })
+  assert.deepEqual(c('okay show me leap'), { do: 'show', take: 2 })
+  assert.deepEqual(c('the second one'), { do: 'show', take: 1 })
+  assert.deepEqual(c('go back to the original'), { do: 'original' })
+  assert.deepEqual(c('Keep it'), { do: 'keep' })
+  assert.deepEqual(c('make it red, no, never mind'), { do: 'forget' })
+  for (const t of ['keep it calmer', 'keep the header but lose the rows', 'show me what is late first', 'next to the title add a date', 'undo the shadow on the cards', 'the fifth']) assert.equal(c(t), null, t)
+})
+test('the job is in the words', () => {
+  assert.equal(kindOf('make this calmer'), 'explore')
+  assert.equal(kindOf('give me the empty and error states'), 'states')
+  assert.equal(kindOf('make it work on a phone'), 'fit')
+  assert.equal(kindOf('clean this up'), 'tidy')
+})

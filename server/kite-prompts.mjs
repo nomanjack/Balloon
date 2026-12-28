@@ -21,7 +21,7 @@ export const TAKE_SCHEMA = {
   type: 'object',
   properties: {
     title: { type: 'string', description: 'Two to five words naming the idea, sentence case, e.g. "Lead with what is blocked"' },
-    why: { type: 'string', description: 'One sentence, under 160 characters: what changed and what it does for the person using it' },
+    why: { type: 'string', description: 'One sentence, under 110 characters: what changed and what it does for the person using it' },
     html: { type: 'string', description: 'The replacement: exactly one root element' },
     css: { type: 'string', description: 'Styles for the take only. Use :scope for the root element' },
   },
@@ -62,6 +62,8 @@ export function takePrompt({ job, take, others }) {
     `Your brief, "${take.name}": ${take.brief}`,
     job.brief ? `The designer you work for asked for this. It outranks the brief above where they differ:\n${job.brief}` : '',
     take.ask ? `This is a riff on an earlier take. Do exactly what they ask, and keep everything they did not mention:\n${take.ask}` : '',
+    take.spoken ? 'They said this out loud while pointing at the page, and it was transcribed. Read past false starts and misheard words to what they meant. Where they changed their mind mid-sentence, the last thing said wins.' : '',
+    take.refs?.length ? 'They also pointed at the things in <pointed_at> below, as they said the words shown. When they asked for "like that", borrow the quality they named (its layout, tone, density, or treatment), not its content. If the words were only grammar, ignore it.' : '',
     take.lens?.length ? `Other designers are working on the same element with these briefs, so stay clear of their ground: ${take.lens.join(', ')}.` : '',
     `The element is ${c.width}px wide in a ${c.viewport}px window, on ${c.path}. Its selector: ${job.selector}`,
     DATA,
@@ -69,6 +71,7 @@ export function takePrompt({ job, take, others }) {
     fence('surroundings', c.around),
     fence('css_rules_that_apply', c.rules),
     fence('design_vocabulary', c.vocabulary),
+    ...(take.refs ?? []).map((r) => `<pointed_at said="${r.word.replace(/"/g, "'")}" what="${r.label.replace(/"/g, "'")}">\n${r.html}\n<style>\n${r.rules}\n</style>\n</pointed_at>`),
     ...(others ?? []).map((o) => `<take name="${o.name}"${o.id === take.from ? ' riff_on_this="yes"' : ''}>\n${o.html}\n<style>\n${o.css}\n</style>\n</take>`),
   ]
     .filter(Boolean)
@@ -80,6 +83,7 @@ export const BUILDER = `You turn an approved design into production code in the 
 - Keep what works today: data, props, handlers, links, conditions, tests and analytics. Values that came from data must still come from data.
 - Match the approved design faithfully, including its responsive, hover and focus behaviour. If it shows an interaction, build it properly.
 - If the design is a state (empty, loading, error), keep the normal design and add the state where it would really occur. When nothing in the project can trigger it yet, add it behind a prop and say so in your summary.
+- The app is running and reloads on every save, so keep it working between edits: create new files and styles first, then add the import, then use it, then remove what it replaced.
 - Remove styles you made unused, after checking nothing else uses them. Touch nothing unrelated.`
 
 export function keepPrompt({ job, take }) {

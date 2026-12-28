@@ -17,11 +17,13 @@ export interface Take {
   css?: string
   from?: string
   ask?: string
+  spoken?: boolean
 }
 export interface Job {
   id: string
   kind: Kind
   brief: string
+  spoken?: boolean
   label: string
   selector: string
   page: string

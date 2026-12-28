@@ -1,5 +1,5 @@
 /* The made-up product on /kite only. Kite styles itself. */
-.studio { --ink: #20261f; --muted: #5d665b; --line: #dfe3da; --paper: #fbfcf9; --leaf: #2f6b3c; --clay: #a8431f; background: var(--paper); color: var(--ink); min-height: 100vh; font-size: 15px; line-height: 1.5; padding-bottom: 160px; }
+.studio { color-scheme: dark; --ink: #eceee9; --muted: #a0a89c; --line: #2f342d; --paper: #141613; --raised: #1c1f1b; --leaf: #7cc48b; --clay: #f0916a; background: var(--paper); color: var(--ink); min-height: 100vh; font-size: 15px; line-height: 1.5; padding-bottom: 80px; }
 .studio .bar { display: flex; align-items: center; gap: 32px; padding: 0 32px; height: 64px; border-bottom: 1px solid var(--line); }
 .studio .brand { font-size: 17px; letter-spacing: -.01em; }
 .studio nav { display: flex; gap: 20px; flex: 1; }
@@ -8,10 +8,10 @@
 .studio main { max-width: 1120px; margin: 0 auto; padding: 40px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 .studio h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.02em; margin: 0; }
 .studio h2 { font-size: 18px; margin: 0 0 12px; }
-.studio .btn { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 14px; }
+.studio .btn { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font-size: 14px; }
 .studio .btn:hover { border-color: var(--muted); }
 .studio .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.studio .stat { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 16px; display: grid; gap: 4px; }
+.studio .stat { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); padding: 16px; display: grid; gap: 4px; }
 .studio .stat-label { color: var(--muted); font-size: 14px; }
 .studio .stat-value { font-size: 26px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
 .studio table { width: 100%; border-collapse: collapse; }

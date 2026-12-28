@@ -1,10 +1,11 @@
 'use client'
 import './saved'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Ctx, groupFindings, hover, initialState, modeFor, reducer, rerunTarget, visibleFindings, type Action, type Api, type State } from './store'
 import type { Finding, NewFinding } from './model'
 import { isOverlayNode } from './dom'
+import { ExtCtx, type Extension } from './extension'
 import { EASE_OUT, FRAME, FRAME_THEME, GLOBAL_CSS, SKILL_HUE, SLOW, FIRST, themeCSS, canExpand, reduced } from './tokens'
 import { input } from './ui'
 import { CHECK, firstLook, met, setMet } from './check'
@@ -73,9 +74,13 @@ function glide(top: number, stale: () => boolean, done: () => void) {
   requestAnimationFrame(step)
 }
 
-export function Overlay({ stateControl = true, port }: { stateControl?: boolean; /** Where your agent's Balloon server listens, when it isn't 4848. */ port?: number }) {
+export function Overlay({ stateControl = true, port, extension: ext = null }: { extension?: Extension | null; stateControl?: boolean; /** Where your agent's Balloon server listens, when it isn't 4848. */ port?: number }) {
   setPort(port)
-  const [raw, dispatch] = useReducer(reducer, undefined, initialState)
+  // Kite is dark until you say otherwise.
+  const [raw, dispatch] = useReducer(reducer, undefined, () => {
+    const st = initialState()
+    return ext ? { ...st, section: 'designs' as const, settings: { ...st.settings, theme: 'dark' as const } } : st
+  })
   // Hover goes to its own store, so a row under the pointer redraws only the
   // pins. Anything that swaps the rows out clears it.
   const d = useCallback((a: Action) => {
@@ -427,7 +432,7 @@ export function Overlay({ stateControl = true, port }: { stateControl?: boolean;
   // setup page checks every 2s so "Connected" shows promptly. Never while the
   // tab is hidden.
   useEffect(() => {
-    if (!mounted || FRAME) return
+    if (!mounted || FRAME || ext) return
     let alive = true
     let t = 0
     let misses = 0
@@ -538,7 +543,7 @@ export function Overlay({ stateControl = true, port }: { stateControl?: boolean;
   // No tour: Balloon looks the page over itself and pins the one thing most
   // worth fixing. Nothing to show: it says hello from the notch instead.
   useEffect(() => {
-    if (!mounted || FRAME || (met() && !FIRST)) return
+    if (!mounted || FRAME || ext || (met() && !FIRST)) return
     let alive = true
     const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
     const until = (ok: () => boolean, on: EventTarget, ev: string) =>
@@ -628,7 +633,7 @@ export function Overlay({ stateControl = true, port }: { stateControl?: boolean;
   }, [s.finishedNew, s.runResult])
 
   // Preferences survive a reload (per browser; falls back silently).
-  const PREFS = 'balloon.prefs'
+  const PREFS = `${ext?.id ?? 'balloon'}.prefs`
   const prefsLoaded = useRef(false)
   useEffect(() => {
     // A review frame uses its URL's theme and leaves your saved prefs alone.
@@ -694,7 +699,7 @@ export function Overlay({ stateControl = true, port }: { stateControl?: boolean;
       if (st.hidden) return
       // ⌥R, not ⌘⇧R: that's the browser's hard reload. Matched by code, because
       // ⌥R types ® on a Mac; left alone while typing.
-      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyR' && !typing) {
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyR' && !typing && !ext) {
         e.preventDefault()
         if (st.run) return
         const target = rerunTarget(st)
@@ -718,7 +723,7 @@ export function Overlay({ stateControl = true, port }: { stateControl?: boolean;
         return
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || !st.open) return
-      const map: Record<string, State['section']> = { '1': 'skills', '2': 'findings', '3': 'registry', ',': 'settings' }
+      const map: Record<string, State['section']> = ext ? { '1': 'designs', ',': 'settings' } : { '1': 'skills', '2': 'findings', '3': 'registry', ',': 'settings' }
       if (map[e.key]) {
         e.preventDefault()
         input.key = true
@@ -840,6 +845,7 @@ export function Overlay({ stateControl = true, port }: { stateControl?: boolean;
     }
   }, [mounted])
 
+  const Provider = ext?.Provider ?? Fragment
   if (!mounted || !shadow) return null
   return (
     <>
@@ -849,9 +855,13 @@ export function Overlay({ stateControl = true, port }: { stateControl?: boolean;
         <Ctx.Provider value={api}>
           <div ref={rootRef} data-overlay="root" data-overlay-root data-theme={s.settings.theme}>
             <style>{themeCSS(s.settings.theme) + GLOBAL_CSS + HOST_CSS + (FRAME ? '[data-ov-settling] *{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}' : '')}</style>
-            <Pins />
-            <Panel />
-            <Notch />
+            <ExtCtx.Provider value={ext}>
+              <Provider>
+                <Pins />
+                <Panel />
+                <Notch />
+              </Provider>
+            </ExtCtx.Provider>
             {DEMO && (FRAME ? <ScenarioDriver /> : stateControl && <StateControl />)}
           </div>
         </Ctx.Provider>,

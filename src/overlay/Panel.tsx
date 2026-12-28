@@ -6,6 +6,7 @@ import { C, DRAWER, EASE_OUT, FRAME, EIO, M, N, NOTCH_H, PANEL_GAP, PANEL_W, PRE
 import { I, INERT, enterLeave, forgetPages, input, tween } from './ui'
 import { ConfirmSection, FindingsSection, RegistrySection, SettingsSection, SetupSection, ShortcutsSection, SkillDetail, SkillsSection, RegistryDetail } from './sections'
 import { ovQuery } from './host'
+import { useExt } from './extension'
 
 /** Why the height changed: a new page, a size change, or the page's own content. */
 type Move = 'page' | 'size' | 'grow' | 'follow'
@@ -265,6 +266,7 @@ export function Panel() {
 // Memoised: the housing redraws while it follows a fold's height, the pages don't.
 const Content = memo(function Content({ maxH, minH, onHeight }: { maxH: number; minH: number; onHeight: (h: number, how: Move) => void }) {
   const { s } = useOv()
+  const ext = useExt()
   const key = `${s.size}|${s.section}:${s.sub ? JSON.stringify(s.sub) : ''}`
   // One element per page: when the panel re-measures (new caps after a size
   // change), Content redraws but the page under it doesn't.
@@ -274,6 +276,7 @@ const Content = memo(function Content({ maxH, minH, onHeight }: { maxH: number; 
     if (s.sub?.kind === 'registry') return <RegistryDetail k={s.sub.skill} />
     if (s.sub?.kind === 'shortcuts') return <ShortcutsSection />
     if (s.sub?.kind === 'setup') return <SetupSection />
+    if (ext) return s.section === 'settings' ? <ext.Settings /> : <ext.Section />
     if (s.section === 'findings') return <FindingsSection />
     if (s.section === 'skills') return <SkillsSection />
     if (s.section === 'registry') return <RegistrySection />
@@ -464,6 +467,8 @@ const ITEMS: { id: Section; label: string; key: string; icon: () => React.ReactN
 
 const Rail = memo(function Rail({ onHeight }: { onHeight: (h: number) => void }) {
   const { s, d } = useOv()
+  const ext = useExt()
+  const items: typeof ITEMS = ext ? [{ id: 'designs', label: ext.rail.label, key: '1', icon: () => ext.rail.icon }] : ITEMS
   const expanded = s.size === 'expanded'
   // True once the size has changed while the rail is up (not on the panel's first frame).
   const sizeSwapped = useRef(false)
@@ -588,7 +593,7 @@ const Rail = memo(function Rail({ onHeight }: { onHeight: (h: number) => void })
         overflowX: 'hidden',
       }}
     >
-      {ITEMS.map((it) => {
+      {items.map((it) => {
         const active = s.section === it.id
         const extra =
           it.id === 'findings' && badge > 0 ? (

@@ -1,0 +1,83 @@
+// What was said, worked out without a round trip: which words point at the
+// page, and whether it's a command or a design brief. No DOM here, so it's testable.
+import type { Kind } from './link'
+
+/** Words that mean "look where I'm pointing". */
+const POINT = /^(this|these|here|that|those|there)$/
+/** After these, a pointing word is a thing to borrow from, not the thing to change. */
+const BORROW = /^(like|as|match|matches|matching|from|with|than|follow|following|using|echo|echoes)$/
+const NOUNS: Record<string, string> = {
+  table: 'table, [role=table], [role=grid]', list: 'ul, ol, dl, [role=list]', row: 'tr, li, [role=row]', item: 'li, tr, article', card: 'article, li, [class*=card i], [class*=tile i], [class*=stat i]',
+  section: 'section, article, aside, form', header: 'header, thead, [role=banner]', footer: 'footer', nav: 'nav, header', navigation: 'nav, header', menu: 'nav, menu, [role=menu]', bar: 'header, nav, footer, [role=toolbar]', sidebar: 'aside, nav',
+  form: 'form, fieldset', field: 'label, input, textarea, select', button: 'button, a, [role=button]', buttons: 'div, footer, form, section', link: 'a', image: 'img, picture, figure', heading: 'h1, h2, h3, h4, h5, h6', title: 'h1, h2, h3, h4, h5, h6',
+  page: 'main, body > *', screen: 'main, body > *', layout: 'main, body > *',
+}
+
+/** "these cards" are what holds the cards; "this card" is the one. */
+const nounOf = (w: string) => (Object.hasOwn(NOUNS, w) ? NOUNS[w] : w.endsWith('s') && Object.hasOwn(NOUNS, w.slice(0, -1)) ? `:has(> :is(${NOUNS[w.slice(0, -1)]}))` : undefined)
+
+export interface Said {
+  /** Where it is in the text, to draw it there. */
+  start: number
+  end: number
+  word: string
+  /** A CSS selector for the kind of thing they named after it: "this table". */
+  noun?: string
+  role: 'change' | 'borrow'
+}
+
+/** Every pointing word in the order it was said. */
+export function pointers(text: string): Said[] {
+  const words = [...text.matchAll(/[\p{L}\p{N}'’]+/gu)].map((m) => ({ w: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }))
+  const out: Said[] = []
+  words.forEach(({ w, start, end }, i) => {
+    if (!POINT.test(w)) return
+    // "a list that shows", "so that", "there is": grammar, not pointing.
+    const next = words[i + 1]?.w ?? ''
+    const prev = words[i - 1]?.w ?? ''
+    if (w === 'there' && /^(is|are|was|were|should|will|could|can|s|'s)$/.test(next)) return
+    const borrow = words.slice(Math.max(0, i - 2), i).some((x) => BORROW.test(x.w))
+    // The noun may have one adjective before it: "this whole page".
+    const at = [1, 2].find((n) => words[i + n] && nounOf(words[i + n].w))
+    if (w === 'that' && !borrow && !at && next && /^\p{L}/u.test(prev) && !/^(make|change|move|put|turn|take|fix|and|redesign|swap|drop|remove|is|do)$/.test(prev)) return
+    const noun = at ? words[i + at] : undefined
+    out.push({ start, end: noun?.end ?? end, word: text.slice(start, noun?.end ?? end), noun: noun && nounOf(noun.w), role: borrow ? 'borrow' : 'change' })
+  })
+  return out
+}
+
+export type Command =
+  | { do: 'next' | 'previous' | 'original' | 'keep' | 'undo' | 'stop' | 'close' | 'forget' }
+  | { do: 'show'; take: number }
+
+const ORDER = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth']
+const COUNT = ['one', 'two', 'three', 'four', 'five', 'six']
+
+/**
+ * A command only when it's the whole of what was said: "keep it" keeps, "keep
+ * it calmer" is a brief. Writing to your code should never be a guess.
+ */
+export function command(text: string, takes: string[]): Command | null {
+  const t = text.toLowerCase().replace(/[.,!?“”"]/g, '').replace(/\s+/g, ' ').trim()
+  if (/\b(never ?mind|scratch that|forget it)$/.test(t)) return { do: 'forget' }
+  const s = t.replace(/^(ok|okay|yes|yeah|right|great|nice|um|uh|so|and|now|please|can you|let's|lets)\s+/g, '').replace(/\s+(please|now|thanks)$/g, '')
+  if (/^((show( me)?|go to) )?(the )?next( one| take)?$/.test(s)) return { do: 'next' }
+  if (/^((show( me)?|go) )?(the )?(previous|back)( one| take)?$/.test(s)) return { do: 'previous' }
+  if (/^((show( me)?|go back to|back to) )?(the )?original$/.test(s)) return { do: 'original' }
+  if (/^keep (it|this|this one|that|that one)$/.test(s)) return { do: 'keep' }
+  if (/^undo( it| that| this)?$/.test(s)) return { do: 'undo' }
+  if (/^stop( it| that| drawing)?$/.test(s)) return { do: 'stop' }
+  if (/^(close|close it|close this|done|i'?m done)$/.test(s)) return { do: 'close' }
+  const which = /^(?:(?:show|see|go to|open|try)(?: me)? )?(?:the |number |take )*(.+?)(?: one| take)?$/.exec(s)?.[1] ?? ''
+  const at = [takes.findIndex((n) => n.toLowerCase() === which), ORDER.indexOf(which), COUNT.indexOf(which), /^[1-6]$/.test(which) ? Number(which) - 1 : -1].find((n) => n >= 0)
+  return at !== undefined && at < takes.length ? { do: 'show', take: at } : null
+}
+
+/** The job a spoken brief asks for. Exploring is the default. */
+export function kindOf(text: string): Kind {
+  const t = text.toLowerCase()
+  if (/\b(empty|loading|error|overflow\w*)\b.*\bstates?\b|\b(all|missing|other|every) (the )?states?\b/.test(t)) return 'states'
+  if (/\b(responsive|every screen|all screens|(work|works|fit|fits|look good|hold up)\b.*\b(phones?|mobile|small screens?))\b/.test(t)) return 'fit'
+  if (/\b(clean (this |it |that )?up|clean up|tidy|design system|(in)?consistent)\b/.test(t)) return 'tidy'
+  return 'explore'
+}

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { firstFind, isFromLastRun, looked, useOv, visibleFindings, skillName, type State } from './store'
 import { C, DRAWER, EAR_H, EAR_W, EASE_OUT, EIO, FONT, M, N, NOTCH_H, NOTCH_R, NOTCH_W, PANEL_W, SLOW, T, TAB, Z, earMask, fit, reduced } from './tokens'
 import { Balloon } from './balloon'
+import { useExt } from './extension'
 import { Hold, I, MidEllipsis, enterLeave, input, wash } from './ui'
 
 export type NotchMode = 'open' | 'running' | 'message'
@@ -19,7 +20,7 @@ export interface Message {
   breathe?: boolean
   text: string
   muted?: boolean
-  action?: { kind: 'connect' | 'undo' | 'show' | 'retry'; label: string; style: 'primary' | 'link'; busy?: boolean }
+  action?: { kind: 'connect' | 'undo' | 'show' | 'retry' | 'extension'; label: string; style: 'primary' | 'link'; busy?: boolean }
 }
 
 export function messageFor(s: State): Message | null {
@@ -147,11 +148,13 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 export function Notch() {
   const { s, d, stopRun, connect, retryFailed } = useOv()
-  const mode = notchMode(s)
-  const msg = mode === 'message' ? messageFor(s) : null
+  const ext = useExt()
+  const said = ext?.useNotch()
+  const mode = ext ? (s.open ? 'open' : 'message') : notchMode(s)
+  const msg = mode === 'message' ? (said ? said.message : messageFor(s)) : null
   // Messages cross-fade into each other like modes do.
   const layerKey = msg ? `m:${msg.id}` : mode
-  const width = widthFor(s, mode)
+  const width = said && msg ? fit(messageWidth(msg)) : widthFor(s, mode)
   const { errors, warnings, suggestions } = useOpenCounts()
   const isOpen = mode === 'open'
   // Hover, or keyboard focus, brightens the handle.
@@ -217,7 +220,7 @@ export function Notch() {
     <div
       data-overlay="notch"
       role={isOpen ? 'button' : 'toolbar'}
-      aria-label={isOpen ? `Close panel. ${counts}` : 'Balloon'}
+      aria-label={isOpen ? (ext ? 'Close panel' : `Close panel. ${counts}`) : (ext?.name ?? 'Balloon')}
       {...enterLeave(() => setOver(true), () => setOver(false))}
       onFocus={(e) => e.currentTarget === e.target && e.currentTarget.matches(':focus-visible') && setOver(true)}
       onBlur={() => setOver(false)}
@@ -230,6 +233,7 @@ export function Notch() {
       }}
       onClick={() => {
         if (isOpen) return d({ type: 'close' })
+        if (ext) return d({ type: 'open', section: 'designs', sub: said?.page ?? null })
         // Opens on Skills, the first tab; the counts open Findings.
         d({ type: 'open', section: msg?.id === 'findings' ? 'findings' : 'skills' })
       }}
@@ -288,7 +292,8 @@ export function Notch() {
           <MessageView
             m={msg}
             onAction={() => {
-              if (msg.action?.kind === 'connect') connect()
+              if (msg.action?.kind === 'extension') said?.act?.()
+              else if (msg.action?.kind === 'connect') connect()
               else if (msg.action?.kind === 'undo') d({ type: 'undo' })
               else if (msg.action?.kind === 'retry') retryFailed()
               else d({ type: 'open', section: 'findings' })
@@ -382,7 +387,7 @@ function MessageView({ m, onAction }: { m: Message; onAction: () => void }) {
   // alerts. Still working it out: the words themselves breathe.
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: a ? undefined : 'center', height: '100%', padding: a ? '0 4px 0 14px' : 0, gap: 12, whiteSpace: 'nowrap' }}>
-      <span style={{ flex: a ? 1 : undefined, ...TAB, ...wash(m.dot, ink), animation: m.breathe ? 'ov-breathe-text 1.2s ease-in-out infinite' : undefined }}>{m.text}</span>
+      <span style={{ flex: a ? 1 : undefined, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...TAB, ...wash(m.dot, ink), animation: m.breathe ? 'ov-breathe-text 1.2s ease-in-out infinite' : undefined }}>{m.text}</span>
       {a && (
         <button
           data-glass={a.style === 'primary' ? 'accent' : undefined}
