@@ -1,25 +1,45 @@
 import { createContext, useContext, type FC, type ReactNode } from 'react'
+import type { SceneId } from './Illustration'
+import type { Finding } from './model'
 import type { Message } from './Notch'
-import type { Sub } from './store'
+import type { Alert } from './sections'
+import type { Settings } from './store'
 
 /**
- * Another tool living in Balloon's layout: its own first rail item and its
- * pages, what the notch says, and marks on the page. Kite is one. With an
- * extension the overlay is that tool's: Balloon's own sections, first look and
- * agent link stay off.
+ * Another tool living in Balloon. Kite is one. It has no screens of its own:
+ * it fills Balloon's state (a design is a finding, a kind of design is a skill,
+ * drawing is a run) and answers its actions, and says here what those things
+ * are called. Balloon's first look, agent link and skills.sh stay off.
  */
 export interface Extension {
   /** Where its settings are kept in the browser. */
   id: string
   name: string
-  rail: { label: string; icon: ReactNode }
+  /** What it starts with until you choose otherwise. */
+  settings: Partial<Settings>
+  words: { one: string; many: string; running: string; failed: string }
   Provider: FC<{ children: ReactNode }>
-  /** Its pages: the list, and a design's own page. */
-  Section: FC
+  groups: (list: Finding[]) => { label: string; items: Finding[] }[]
+  /** Under what a card says, above its thread. */
+  Card: FC<{ f: Finding }>
+  Footer: FC
+  /** The rows that stand where Balloon has your agent's. */
   Settings: FC
+  setup: { title: string; command: string }
   shortcuts: { name: string; keys: [string, string][] }[]
-  /** What the collapsed notch says. */
-  useNotch: () => { message: Message; act?: () => void; /** What opening it shows, when it's about something. */ page?: Sub }
+  /** What it says right now. */
+  useSays: () => Says
+}
+export interface Says {
+  /** The collapsed notch. Null while it shows the run. */
+  message: Message | null
+  act?: () => void
+  /** Up and connected, for the setup page. */
+  on: boolean
+  alerts: Alert[]
+  empty: { scene: SceneId; title: string; sub: string; button: ReactNode }
+  /** A card's filled button, and its field. No placeholder: no field. */
+  card: (f: Finding) => { label: string; disabled?: boolean; placeholder?: string }
 }
 export const ExtCtx = createContext<Extension | null>(null)
 export const useExt = () => useContext(ExtCtx)

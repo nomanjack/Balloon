@@ -10,6 +10,7 @@ import { Balloon, PIN_CAST, PIN_EDGE, PIN_WASH, pinTurn, restFor, turnOf } from 
 import { look, queue, queued, unqueue, watch } from './turns'
 import { I, dur, enterLeave, input, tween } from './ui'
 import { FindingCard } from './FindingCard'
+import { useExt } from './extension'
 import { hiddenNow, origin, ovQuery, peek } from './host'
 
 interface Placed {
@@ -34,7 +35,7 @@ export function usePlacements(findings: Finding[], balloons: boolean) {
   // Re-measure when the set of findings changes, not on every new array.
   const ref = useRef(findings)
   ref.current = findings
-  const key = findings.map((f) => `${f.id}:${f.status}`).join('|')
+  const key = findings.map((f) => `${f.id}:${f.status}:${f.selector}`).join('|')
   const els = useRef<Element[]>([])
   const measure = useCallback(() => {
     const findings = ref.current
@@ -148,6 +149,9 @@ function samePlacement(a: Placed[], b: Placed[]) {
   return a.every((p, i) => p.f === b[i].f && p.x === b[i].x && p.y === b[i].y && p.at[0] === b[i].at[0] && p.at[1] === b[i].at[1] && p.rect.width === b[i].rect.width && p.rect.height === b[i].rect.height)
 }
 
+/** The line around the element you're on. */
+export const outlined = (hue: string) => ({ border: `2px solid color-mix(in srgb, ${hue} 50%, transparent)`, background: `color-mix(in srgb, ${hue} 4%, transparent)`, borderRadius: R.highlight })
+
 export function Pins() {
   const { s, d } = useOv()
   const filter = s.settings.livePins
@@ -215,9 +219,7 @@ export function Pins() {
             top: ol.rect.top - 2,
             width: ol.rect.width + 4,
             height: ol.rect.height + 4,
-            border: `2px solid color-mix(in srgb, ${ol.f.status === 'fixed' ? C.green : nodeColor(ol.f, s.settings.skillColors)} 50%, transparent)`,
-            background: `color-mix(in srgb, ${ol.f.status === 'fixed' ? C.green : nodeColor(ol.f, s.settings.skillColors)} 4%, transparent)`,
-            borderRadius: R.highlight,
+            ...outlined(ol.f.status === 'fixed' ? C.green : nodeColor(ol.f, s.settings.skillColors)),
             pointerEvents: 'none',
           }}
         />
@@ -225,7 +227,10 @@ export function Pins() {
       {/* Match by id, not identity: a finding object is replaced whenever it
           changes (age, thread), and the old identity check hid its pin until
           the next re-measure. Always draw the current object. */}
-      {[...live, ...going].map((p) => {
+      {/* In a steady order, so a pin that's leaving never moves in the list: under
+          Strict Mode a moved one starts its effects again, and a new balloon would
+          land where the popped one was. */}
+      {[...live, ...going].sort((a, b) => a.f.n - b.f.n).map((p) => {
         const leaving = !liveIds.has(p.f.id)
         return (
           <Mark
@@ -350,6 +355,7 @@ const Dot = memo(function Dot({ p, hue, delay = 0, pulse, active, leaving, onHov
   const fixed = f.status === 'fixed'
   const color = fixed ? C.green : hue
   const ref = dot
+  const one = useExt()?.words.one ?? 'Finding'
   const run = useRef<Animation | null>(null)
   const out = !!leaving
   const came = useRef(false)
@@ -375,7 +381,7 @@ const Dot = memo(function Dot({ p, hue, delay = 0, pulse, active, leaving, onHov
     <button
       ref={ref}
       data-overlay-pin={f.id}
-      aria-label={`Finding ${f.n}: ${f.message}`}
+      aria-label={`${one} ${f.n}: ${f.message}`}
       {...enterLeave<HTMLButtonElement>(() => onHover(f.id), () => onHover(null))}
       onClick={(e) => {
         e.stopPropagation()
@@ -454,6 +460,7 @@ const Pin = memo(function Pin({ p, hue, delay = 0, pulse, active, leaving, onHov
   const { f, at } = p
   const fixed = f.status === 'fixed'
   const fixing = f.status === 'fixing'
+  const one = useExt()?.words.one ?? 'Finding'
   const [away, setAway] = useState(fixed && !active && turned === null)
   // Counts up to tie a new balloon where the last one left from.
   const [turn, setTurn] = useState(0)
@@ -560,7 +567,7 @@ const Pin = memo(function Pin({ p, hue, delay = 0, pulse, active, leaving, onHov
       {!away && !leaving && (
         <button
           data-overlay-pin={f.id}
-          aria-label={`Finding ${f.n}: ${f.message}`}
+          aria-label={`${one} ${f.n}: ${f.message}`}
           {...enterLeave<HTMLButtonElement>(
             (e) => {
               const r = e.currentTarget.getBoundingClientRect()
@@ -594,6 +601,7 @@ const Pin = memo(function Pin({ p, hue, delay = 0, pulse, active, leaving, onHov
 const POP_W = 300
 
 function Popup({ placed }: { placed?: Placed }) {
+  const ext = useExt()
   const { s, d } = useOv()
   // Keep the last popup mounted through its exit animation.
   const [shown, setShown] = useState<Placed | undefined>(placed)
@@ -823,7 +831,7 @@ function Popup({ placed }: { placed?: Placed }) {
       data-overlay="popup"
       role="dialog"
       aria-modal={false}
-      aria-label={`Finding ${f.n}`}
+      aria-label={`${ext?.words.one ?? 'Finding'} ${f.n}`}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()

@@ -70,7 +70,8 @@ export function command(text: string, takes: string[]): Command | null {
   if (/^(close|close it|close this|done|i'?m done)$/.test(s)) return { do: 'close' }
   const which = /^(?:(?:show|see|go to|open|try)(?: me)? )?(?:the |number |take )*(.+?)(?: one| take)?$/.exec(s)?.[1] ?? ''
   const at = [takes.findIndex((n) => n.toLowerCase() === which), ORDER.indexOf(which), COUNT.indexOf(which), /^[1-6]$/.test(which) ? Number(which) - 1 : -1].find((n) => n >= 0)
-  return at !== undefined && at < takes.length ? { do: 'show', take: at } : null
+  // Asking for one that isn't there is still asking, not a brief.
+  return at !== undefined ? { do: 'show', take: at } : null
 }
 
 /** The job a spoken brief asks for. Exploring is the default. */

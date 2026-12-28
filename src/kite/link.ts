@@ -21,6 +21,8 @@ export interface Take {
 }
 export interface Job {
   id: string
+  /** Its pin's number. */
+  n: number
   kind: Kind
   brief: string
   spoken?: boolean

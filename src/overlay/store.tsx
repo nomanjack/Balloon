@@ -10,7 +10,7 @@ import { DEMO } from './demo'
 import { mockSkills } from '../../mock/skills'
 import { presetFindings } from '../../mock/findings'
 
-export type Section = 'designs' | 'findings' | 'skills' | 'registry' | 'settings'
+export type Section = 'findings' | 'skills' | 'registry' | 'settings'
 /** What a confirm page is about to do. */
 export type Ask = { what: 'run'; skillId: string } | { what: 'fixAll' }
 export type Sub =
@@ -18,8 +18,6 @@ export type Sub =
   | { kind: 'skill'; id: string }
   /** A skill on skills.sh, read in the panel instead of on the web. */
   | { kind: 'registry'; skill: RegistrySkill }
-  | { kind: 'design'; id: string }
-  | { kind: 'newDesign' }
   | { kind: 'shortcuts' }
   | { kind: 'setup' }
   | null
@@ -146,6 +144,8 @@ export type Action =
   | { type: 'select'; id: string | null }
   | { type: 'focusReply' }
   | { type: 'proto'; patch: Partial<Proto>; skills?: Skill[] }
+  /** An extension's own state, as Balloon shows it. */
+  | { type: 'sync'; patch: Partial<State> }
   | { type: 'jump'; scenario: string; patch: Partial<State> }
   | { type: 'dismiss'; id: string }
   | { type: 'undo' }
@@ -380,6 +380,8 @@ export function reducer(s: State, a: Action): State {
         sub: a.skills ? null : s.sub,
       }
     }
+    case 'sync':
+      return { ...s, ...a.patch }
     case 'jump':
       return { ...s, ...a.patch, scenario: a.scenario }
     case 'dismiss':

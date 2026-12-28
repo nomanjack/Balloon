@@ -123,8 +123,18 @@ export function find(doc: Document, selector: string): HTMLElement | null {
   }
 }
 
-/** What's standing in the element's place right now: its take, or itself. */
-export const standing = (key: string, original: HTMLElement | null) => document.querySelector<HTMLElement>(`[${TAKE}][data-kite-job="${key}"]`) ?? original
+/** What's standing in an element's place right now: a take, or itself. */
+const standing = (el: HTMLElement | null) => (el?.hasAttribute(HIDDEN) ? ([...document.querySelectorAll<HTMLElement>(`[${TAKE}]`)].find((t) => originalOf.get(t) === el) ?? el) : el)
+/** Ties a pin to an element, or to the take standing in for it. Selectors that count siblings slip when a take stands next to them; a mark doesn't. */
+export const mark = (key: string, original: HTMLElement | null) => {
+  const el = standing(original)
+  const at = `data-kite-at-${key}`
+  const had = document.querySelector(`[${at}]`)
+  if (had === el) return
+  had?.removeAttribute(at)
+  el?.setAttribute(at, '')
+}
+export const markOf = (key: string) => `[data-kite-at-${key}]`
 
 /** The job whose take this element is part of. */
 export const jobAt = (el: Element) => el.closest(`[${TAKE}]`)?.getAttribute('data-kite-job') ?? null

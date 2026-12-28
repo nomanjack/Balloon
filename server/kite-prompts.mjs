@@ -13,8 +13,8 @@ export const JOBS = {
     ['Error', 'The state when it could not load or save: what happened in plain words, what is still safe, and how to try again. No blame, no codes as the headline.'],
     ['Overflowing', 'The same design under real-world content: very long names, long German words, huge and negative numbers, missing values, far more items than expected. Change the content to stress it, then fix the design so it holds. Mix the extremes with ordinary content.'],
   ],
-  fit: [['Fits everywhere', 'Make this work from 320px to 1600px wide. Prefer container queries, wrapping and intrinsic sizes to a stack of breakpoints. On a phone, reorder and simplify for a thumb: 44px targets, nothing cut off, no sideways scrolling. Keep the desktop look as close to the original as you can.']],
-  tidy: [['In the system', 'Bring this in line with the design system the project already has. Replace one-off colours, sizes, radii and spacing with the tokens, classes and components used elsewhere. Fix contrast below WCAG AA, wrong heading levels, missing labels, and missing hover, focus and disabled styles. Change nothing about the concept. In "why", name the biggest inconsistencies you removed.']],
+  fit: [['Every screen', 'Make this work from 320px to 1600px wide. Prefer container queries, wrapping and intrinsic sizes to a stack of breakpoints. On a phone, reorder and simplify for a thumb: 44px targets, nothing cut off, no sideways scrolling. Keep the desktop look as close to the original as you can.']],
+  tidy: [['Clean version', 'Bring this in line with the design system the project already has. Replace one-off colours, sizes, radii and spacing with the tokens, classes and components used elsewhere. Fix contrast below WCAG AA, wrong heading levels, missing labels, and missing hover, focus and disabled styles. Change nothing about the concept. In "why", name the biggest inconsistencies you removed.']],
 }
 
 export const TAKE_SCHEMA = {
@@ -33,7 +33,7 @@ export const KEEP_SCHEMA = {
   type: 'object',
   properties: {
     done: { type: 'boolean', description: 'False when it could not be built' },
-    summary: { type: 'string', description: 'One or two plain sentences: what is now in the code, and anything left for a person to connect. When done is false, why.' },
+    summary: { type: 'string', description: 'One plain sentence, two at most, under 200 characters in all: what is now in the code, and anything left for a person to connect. When done is false, why.' },
   },
   required: ['done', 'summary'],
   additionalProperties: false,
@@ -52,6 +52,7 @@ How it is shown
 The bar
 - It must belong to this product: its type, colour, radii, density and voice. Read the project's code when it helps you find tokens or similar components, but be quick: a few files at most.
 - Design with the real content. Do not invent facts, metrics, customers or features that the page does not support. When an idea needs information the page does not have, derive it from what is there or make it plainly a placeholder.
+- Match the fidelity you are given. When the element is a wireframe (grey bars and blocks standing in for text), your design is one too: same placeholder style and greys, no made-up copy, and the idea carried by layout, grouping, size and emphasis. The aria-labels say what each part stands for; keep them, and label what you add.
 - One clear idea, carried through. Strong hierarchy, one primary action, deliberate spacing. Specific, plain words.
 - Avoid the generic look: no gradient text, no card inside a card inside a card, no icon in a tinted square on every item, no coloured left borders, no all-caps eyebrow labels, no pill on everything.
 - Finished: hover, focus-visible, pressed and disabled where they apply; body text at 4.5:1 contrast; targets at least 24px, 44px on touch; motion short, and off under prefers-reduced-motion; good from 360px up.`
@@ -83,7 +84,7 @@ export const BUILDER = `You turn an approved design into production code in the 
 - Keep what works today: data, props, handlers, links, conditions, tests and analytics. Values that came from data must still come from data.
 - Match the approved design faithfully, including its responsive, hover and focus behaviour. If it shows an interaction, build it properly.
 - If the design is a state (empty, loading, error), keep the normal design and add the state where it would really occur. When nothing in the project can trigger it yet, add it behind a prop and say so in your summary.
-- The app is running and reloads on every save, so keep it working between edits: create new files and styles first, then add the import, then use it, then remove what it replaced.
+- The app is running and reloads on every save, so the page must render after every single save, not only the last. A name must never be used in a save before the save that defines it: add new files, styles, constants and components first, each complete, then switch the page over to them in one edit, then remove what they replaced. When that is hard to do in one file, put the new part in its own file.
 - Remove styles you made unused, after checking nothing else uses them. Touch nothing unrelated.`
 
 export function keepPrompt({ job, take }) {

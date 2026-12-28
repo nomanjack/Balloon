@@ -947,7 +947,7 @@ export function MidEllipsis({ text, style, keep }: { text: string; style?: CSSPr
   const cls = text.lastIndexOf('.')
   const at = keep ? Math.max(0, text.length - keep) : fits(el) ? el : fits(cls) ? cls : Math.max(0, text.length - 10)
   return (
-    <span title={text} style={{ display: 'flex', minWidth: 0, whiteSpace: 'nowrap', ...style }}>
+    <span title={text} style={{ display: 'flex', minWidth: 0, whiteSpace: 'pre', ...style }}>
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{text.slice(0, at)}</span>
       <span style={{ flexShrink: 0 }}>{text.slice(at)}</span>
     </span>

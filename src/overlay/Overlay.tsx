@@ -76,10 +76,9 @@ function glide(top: number, stale: () => boolean, done: () => void) {
 
 export function Overlay({ stateControl = true, port, extension: ext = null }: { extension?: Extension | null; stateControl?: boolean; /** Where your agent's Balloon server listens, when it isn't 4848. */ port?: number }) {
   setPort(port)
-  // Kite is dark until you say otherwise.
   const [raw, dispatch] = useReducer(reducer, undefined, () => {
     const st = initialState()
-    return ext ? { ...st, section: 'designs' as const, settings: { ...st.settings, theme: 'dark' as const } } : st
+    return ext ? { ...st, agent: false, skills: [], settings: { ...st.settings, ...ext.settings } } : st
   })
   // Hover goes to its own store, so a row under the pointer redraws only the
   // pins. Anything that swaps the rows out clears it.
@@ -723,7 +722,7 @@ export function Overlay({ stateControl = true, port, extension: ext = null }: { 
         return
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || !st.open) return
-      const map: Record<string, State['section']> = ext ? { '1': 'designs', ',': 'settings' } : { '1': 'skills', '2': 'findings', '3': 'registry', ',': 'settings' }
+      const map: Record<string, State['section']> = ext ? { '1': 'skills', '2': 'findings', ',': 'settings' } : { '1': 'skills', '2': 'findings', '3': 'registry', ',': 'settings' }
       if (map[e.key]) {
         e.preventDefault()
         input.key = true

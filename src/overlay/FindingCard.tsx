@@ -6,6 +6,7 @@ import { elementGone, useOv } from './store'
 import { CHECK } from './check'
 import { C, EASE_OUT, LINK, R, SP, T, nodeColor, SLOW, reduced } from './tokens'
 import { Btn, Fold, Hold, I, GLIDE, MidEllipsis, Settle, Status, input as via, useScrollFade, wash } from './ui'
+import { useExt } from './extension'
 import { rangeLabel, sameLayout, windowWidth } from './host'
 
 export function promptFor(f: Finding) {
@@ -38,6 +39,8 @@ const FIELD_MAX = 100
 
 export function FindingCard({ f, variant, notice, onDone }: { f: Finding; variant: 'popup' | 'detail'; notice?: React.ReactNode; onDone?: () => void }) {
   const { s, d, fix, connectToFix, reply, copyText, scrollToFinding } = useOv()
+  const ext = useExt()
+  const own = ext?.useSays().card(f)
   const [copied, setCopied] = useState<false | 'ok' | 'fail'>(false)
   const [threadOpen, setThreadOpen] = useState(f.thread.length > 0)
   const [draft, setDraft] = useState('')
@@ -153,6 +156,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
           <span style={{ color: C.text }}>{f.after}</span>
         </div>
       ) : null}
+      {ext && <ext.Card f={f} />}
       {detail && f.file && (
         <span style={{ ...T.meta, color: C.text3, marginTop: SP.part }}>
           {f.file}
@@ -212,7 +216,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
               <span style={{ ...T.meta, display: 'block', color: C.text3 }}>Sent. Your agent answers when you ask it to check Balloon.</span>
             </Fold>
           )}
-          <form
+          {(!own || own.placeholder) && <form
             onSubmit={(e) => {
               e.preventDefault()
               send()
@@ -239,7 +243,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
                   }
                 }
               }}
-              placeholder="Message your agent…"
+              placeholder={own?.placeholder ?? 'Message your agent…'}
               aria-label="Reply"
               style={{ flex: 1, minWidth: 0, height: 28, margin: 0, borderRadius: R.chip, background: C.fill, border: 0, padding: '5px 32px 5px 12px', resize: 'none', overflowWrap: 'anywhere', ...T.control, lineHeight: '18px', outline: 'none' }}
             />
@@ -250,7 +254,7 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
                 {I.check(12)}
               </Btn>
             </span>
-          </form>
+          </form>}
         </div>
         </div>
         </Fold>
@@ -286,13 +290,13 @@ export function FindingCard({ f, variant, notice, onDone }: { f: Finding; varian
               <Hold>{copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : 'Copy prompt'}</Hold>
             </Btn>
           ) : (
-            !threadOpen && <Btn kind="quiet" onClick={openThread}>Reply</Btn>
+            !threadOpen && (!own || own.placeholder) && <Btn kind="quiet" onClick={openThread}>Reply</Btn>
           )}
-          <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={fixing || fixed || connecting}
+          <Btn kind={fixed || (!s.agent && s.open) ? 'secondary' : 'primary'} onClick={onFix} disabled={own ? own.disabled : fixing || fixed || connecting}
             style={{ justifyContent: 'center', opacity: fixed || fixing || connecting ? 1 : undefined, color: fixed ? C.text2 : undefined }}>
             {/* As wide as what it says: it slides to each new width, and Reply moves with it. */}
-            <Hold quick hue={fixed ? C.green : undefined}>
-              {fixed ? 'Fixed' : offer ? (connecting ? 'Connecting…' : 'Connect to fix') : fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
+            <Hold quick hue={fixed && !own ? C.green : undefined}>
+              {own ? own.label : fixed ? 'Fixed' : offer ? (connecting ? 'Connecting…' : 'Connect to fix') : fixing ? (f.queued ? 'Waiting for your agent…' : 'Fixing…') : copied ? (copied === 'ok' ? 'Copied' : 'Copy failed') : s.agent ? (f.fixError ? 'Try again' : 'Fix') : 'Copy prompt'}
             </Hold>
           </Btn>
         </div>
@@ -329,7 +333,7 @@ function FixError({ f, folded }: { f: Finding; folded?: boolean }) {
   // In a fold the gap is padding, so it's inside the height that unfolds.
   return (
     <span style={{ ...T.meta, color: C.text2, ...(folded ? { display: 'block', paddingTop: SP.part } : { marginTop: SP.part }) }}>
-      <Status color={C.red} ink={C.text2}>Couldn’t fix: {f.fixError}</Status>
+      <Status color={C.red} ink={C.text2}>{useExt()?.words.failed ?? 'Couldn’t fix'}: {f.fixError}</Status>
     </span>
   )
 }

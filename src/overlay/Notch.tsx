@@ -104,15 +104,15 @@ function textW(text: string) {
   }
   return widths.get(text)!
 }
-function runningWidth(s: State) {
+function runningWidth(s: State, verb = 'Running') {
   const run = s.run!
   const names = run.skillIds.map((id) => textW(skillName(s, id)))
   const longest = Math.max(0, ...names)
   // ring 3 + 26, gap 8, "Running ", the name, 16 on the right
-  return Math.min(340, Math.max(NOTCH_W.findings, 3 + 26 + 8 + textW('Running ') + longest + 2 + 16))
+  return Math.min(340, Math.max(NOTCH_W.findings, 3 + 26 + 8 + textW(`${verb} `) + longest + 2 + 16))
 }
 
-export const widthFor = (s: State, mode: NotchMode) => fit(baseWidth(s, mode))
+export const widthFor = (s: State, mode: NotchMode, verb?: string) => fit(baseWidth(s, mode, verb))
 
 /** 14 in, words, then the action pill, 4 from the edge; no action: 14. */
 function messageWidth(m: Message) {
@@ -123,12 +123,12 @@ function messageWidth(m: Message) {
   return Math.min(340, Math.max(NOTCH_W.min, w))
 }
 
-function baseWidth(s: State, mode: NotchMode) {
+function baseWidth(s: State, mode: NotchMode, verb?: string) {
   switch (mode) {
     case 'open':
       return s.size === 'expanded' ? PANEL_W.expanded : PANEL_W.compact
     case 'running':
-      return runningWidth(s)
+      return runningWidth(s, verb)
     case 'message':
       return messageWidth(messageFor(s)!)
   }
@@ -149,12 +149,12 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 export function Notch() {
   const { s, d, stopRun, connect, retryFailed } = useOv()
   const ext = useExt()
-  const said = ext?.useNotch()
-  const mode = ext ? (s.open ? 'open' : 'message') : notchMode(s)
+  const said = ext?.useSays()
+  const mode = said ? (s.open ? 'open' : said.message ? 'message' : 'running') : notchMode(s)
   const msg = mode === 'message' ? (said ? said.message : messageFor(s)) : null
   // Messages cross-fade into each other like modes do.
   const layerKey = msg ? `m:${msg.id}` : mode
-  const width = said && msg ? fit(messageWidth(msg)) : widthFor(s, mode)
+  const width = said && msg ? fit(messageWidth(msg)) : widthFor(s, mode, ext?.words.running)
   const { errors, warnings, suggestions } = useOpenCounts()
   const isOpen = mode === 'open'
   // Hover, or keyboard focus, brightens the handle.
@@ -233,7 +233,7 @@ export function Notch() {
       }}
       onClick={() => {
         if (isOpen) return d({ type: 'close' })
-        if (ext) return d({ type: 'open', section: 'designs', sub: said?.page ?? null })
+        if (ext) return d({ type: 'open', section: visibleFindings(s).length ? 'findings' : 'skills' })
         // Opens on Skills, the first tab; the counts open Findings.
         d({ type: 'open', section: msg?.id === 'findings' ? 'findings' : 'skills' })
       }}
@@ -410,6 +410,7 @@ function MessageView({ m, onAction }: { m: Message; onAction: () => void }) {
 }
 
 function Running({ onStop }: { onStop: () => void }) {
+  const verb = useExt()?.words.running ?? 'Running'
   const { s } = useOv()
   const run = s.run!
   const total = run.statuses.length
@@ -454,7 +455,7 @@ function Running({ onStop }: { onStop: () => void }) {
       </button>
       {/* Long names lose their middle: the start and the end are what tell skills apart. */}
       <span style={{ display: 'flex', minWidth: 0 }}>
-        <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>Running </span>
+        <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>{verb} </span>
         <MidEllipsis text={currentName || run.label} keep={8} />
       </span>
     </div>

@@ -26,9 +26,12 @@ const DIR = join(ROOT, '.kite')
 const FILE = join(DIR, 'session.json')
 /** @type {any[]} newest first */
 let jobs = []
+/** Its pin's number, kept while it lives. */
+const nextN = () => Math.max(0, ...jobs.map((j) => j.n ?? 0)) + 1
 try {
   jobs = JSON.parse(readFileSync(FILE, 'utf8')).jobs
-  for (const j of jobs) {
+  for (const j of [...jobs].reverse()) {
+    j.n ??= nextN()
     for (const t of j.takes) if (t.status === 'working' || t.status === 'waiting') Object.assign(t, { status: 'failed', error: 'Kite was closed before this one finished' })
     if (j.kept?.status === 'writing') j.kept = { ...j.kept, status: 'failed', summary: 'Kite was closed while writing. Check your changes in git.' }
   }
@@ -279,6 +282,7 @@ const routes = {
     const names = list.map(([n]) => n)
     const job = {
       id: randomUUID().slice(0, 8),
+      n: nextN(),
       kind: b.kind,
       brief: text(b.brief, 4000).trim(),
       spoken: b.spoken === true,

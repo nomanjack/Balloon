@@ -20,10 +20,11 @@ test('commands are the whole of what was said', () => {
   assert.deepEqual(c('Next.'), { do: 'next' })
   assert.deepEqual(c('okay show me leap'), { do: 'show', take: 2 })
   assert.deepEqual(c('the second one'), { do: 'show', take: 1 })
+  assert.deepEqual(c('the fifth'), { do: 'show', take: 4 })
   assert.deepEqual(c('go back to the original'), { do: 'original' })
   assert.deepEqual(c('Keep it'), { do: 'keep' })
   assert.deepEqual(c('make it red, no, never mind'), { do: 'forget' })
-  for (const t of ['keep it calmer', 'keep the header but lose the rows', 'show me what is late first', 'next to the title add a date', 'undo the shadow on the cards', 'the fifth']) assert.equal(c(t), null, t)
+  for (const t of ['keep it calmer', 'keep the header but lose the rows', 'show me what is late first', 'next to the title add a date', 'undo the shadow on the cards']) assert.equal(c(t), null, t)
 })
 test('the job is in the words', () => {
   assert.equal(kindOf('make this calmer'), 'explore')

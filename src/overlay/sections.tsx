@@ -219,8 +219,9 @@ export function ConfirmSection({ ask }: { ask: Ask }) {
 
 function useGrouped() {
   const { s } = useOv()
+  const ext = useExt()
   // The count is what's left to do: fixed findings stay listed but don't count.
-  return useMemo(() => groupFindings(s).map((g) => ({ ...g, open: g.items.filter((f) => f.status !== 'fixed').length })), [s])
+  return useMemo(() => ext ? ext.groups(visibleFindings(s)).filter((g) => g.items.length).map((g) => ({ ...g, open: g.items.length })) : groupFindings(s).map((g) => ({ ...g, open: g.items.filter((f) => f.status !== 'fixed').length })), [s])
 }
 
 // ── Alerts ───────────────────────────────────────────────────────────────────
@@ -229,7 +230,7 @@ function useGrouped() {
 // useAlerts, not a new layout. More than one share the slot, with page dots
 // under it to move between them (watchOS glances).
 
-interface Alert {
+export interface Alert {
   id: string
   color: string
   title: ReactNode
@@ -241,6 +242,8 @@ interface Alert {
 /** Alerts in priority order: what blocks you first. */
 function useAlerts(): Alert[] {
   const { s, d, connect, retryFailed, fix } = useOv()
+  const said = useExt()?.useSays()
+  if (said) return said.alerts
   const out: Alert[] = []
   const busy = s.agentConnecting
   // Connect, Retry and Reconnect are one action, filled everywhere it appears.
@@ -338,7 +341,7 @@ function Alerts({ still }: { still?: boolean }) {
   )
 }
 
-function UndoNote() {
+export function UndoNote() {
   const { s, d } = useOv()
   const f = s.undo && s.findings.find((x) => x.id === s.undo!.id)
   if (!f) return null
@@ -376,6 +379,8 @@ export function FindingsSection() {
 
 function FindingsClear({ swapped }: { swapped?: boolean }) {
   const { s, d, askRun, retryFailed, connect } = useOv()
+  const ext = useExt()
+  const said = ext?.useSays()
   const last = rerunTarget(s)
   const [fadeIn] = useState(swapped ? FADE_IN : undefined)
   const { run, runResult } = s
@@ -422,11 +427,11 @@ function FindingsClear({ swapped }: { swapped?: boolean }) {
     if (!s.skills.length) return page('first', 'No skills installed', 'Add one to start checking this page.', <EmptyBtn key="add" onClick={skills}>Add skills</EmptyBtn>)
     return page('first', 'No skill has run yet', 'Run one to pin issues on this page.', rerun)
   }
-  const { scene, title, sub, button, full } = now()
+  const { scene, title, sub, button, full } = said ? { ...said.empty, full: undefined } : now()
   return (
     <Body>
       {/* Stop is where the list has it, so the first finding landing doesn't move it from under the pointer. */}
-      <Header textRight={!!s.undo && !run} right={run ? <RunButton /> : s.undo ? <UndoNote /> : undefined}>Findings</Header>
+      <Header textRight={!!s.undo && !run} right={run ? <RunButton /> : s.undo ? <UndoNote /> : undefined}>{ext?.words.many ?? 'Findings'}</Header>
       <Empty fadeIn={fadeIn} scene={scene} progress={run ? blown(run) : 0} waiting={queued} title={title} sub={sub} full={full}>
         {button}
       </Empty>
@@ -469,6 +474,7 @@ function metaFor(f: Finding, compact?: boolean) {
 }
 
 function FindingRow({ f, hue, selected, compact, onClick }: { f: Finding; hue: string; selected: boolean; compact?: boolean; onClick: () => void }) {
+  const ext = useExt()
   const [h, setH] = useState(false)
   // A row that goes away under the pointer takes its pin's outline with it.
   useEffect(() => () => void (hover.get() === f.id && hover.set(null)), [f.id])
@@ -539,13 +545,13 @@ function FindingRow({ f, hue, selected, compact, onClick }: { f: Finding; hue: s
               }}
             >
               <span style={{ ...TAB, display: 'inline-block', minWidth: 16, marginRight: 6, textIndent: 0, WebkitTextFillColor: stale || f.status === 'fixed' ? `color-mix(in srgb, ${inkOf(mark)} 80%, ${ink})` : inkOf(mark) }}>{f.n}</span>
-              <span style={{ textDecorationLine: f.status === 'fixed' ? 'line-through' : 'none', textDecorationColor: C.text3 }}>{f.message}</span>
+              <span style={{ textDecorationLine: f.status === 'fixed' && !ext ? 'line-through' : 'none', textDecorationColor: C.text3 }}>{f.message}</span>
             </div>
           )
         })()}
         <Sub style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: 22 }}>
           {/* One meta line: the skill, its evidence, then where. */}
-          {f.fixError && <span style={{ color: C.text2 }}>Couldn’t fix · </span>}
+          {f.fixError && <span style={{ color: C.text2 }}>{ext?.words.failed ?? 'Couldn’t fix'} · </span>}
           {f.status !== 'fixed' && elementGone(f) ? [f.sourceName, 'Not on the page any more'].filter(Boolean).join(' · ') : metaFor(f, compact)}
           {f.age ? ` · ${f.age}` : ''}
         </Sub>
@@ -729,11 +735,12 @@ function Scanning({ first, shown, compact, swapped }: { first?: boolean; shown: 
 
 function FindingsList({ swapped }: { swapped?: boolean }) {
   const { s, scrollToFinding } = useOv()
+  const ext = useExt()
   const groups = useGrouped()
 
   return (
-    <Body notice={<Alerts />} footer={<FindingsFooter />}>
-      <Header right={<RunButton />}>Findings</Header>
+    <Body notice={<Alerts />} footer={ext ? <ext.Footer /> : <FindingsFooter />}>
+      <Header right={<RunButton />}>{ext?.words.many ?? 'Findings'}</Header>
       <Scanning first shown={!groups.length} swapped={swapped} />
       <FindingGroups groups={groups} selectedId={s.popupId} onRow={(f) => scrollToFinding(f.id)} />
       <OtherPages />
@@ -1273,6 +1280,7 @@ const MODE_NAME = { fix: 'Fixes what it finds', comment: 'Suggests changes', fla
 
 function SkillRow({ k, first, q, locked }: { k: Skill; first?: boolean; q?: string; locked?: boolean }) {
   const { s, d, askRun, copyText } = useOv()
+  const ext = useExt()
   const running = s.run?.skillIds[0] === k.id
   return (
     <Row first={first} onClick={() => d({ type: 'sub', sub: { kind: 'skill', id: k.id } })} style={locked ? { animation: `ov-row-in 200ms ${EASE_OUT} both` } : undefined}>
@@ -1294,7 +1302,7 @@ function SkillRow({ k, first, q, locked }: { k: Skill; first?: boolean; q?: stri
               ? `Missing from ${k.folder}`
               : k.tag === 'error'
                 ? 'Couldn’t load'
-                : MODE_NAME[k.mode]}
+                : ext ? k.description : MODE_NAME[k.mode]}
         </Sub>
       </div>
       <span style={{ display: 'flex', gap: SP.block, alignItems: 'center', flexShrink: 0 }}>
@@ -1309,7 +1317,7 @@ function SkillRow({ k, first, q, locked }: { k: Skill; first?: boolean; q?: stri
           // buttons); its housing shows when the row is hovered, so it reads
           // as its own action, not the row's.
           <span data-run>
-            <Btn kind="quiet" label={`Run ${k.name}`} disabled={locked || !!s.run} onClick={() => askRun(k.id)} style={{ padding: '0 10px', margin: '0 -2px 0 0' }}>
+            <Btn kind="quiet" label={`Run ${k.name}`} disabled={locked || (!!s.run && !ext)} onClick={() => askRun(k.id)} style={{ padding: '0 10px', margin: '0 -2px 0 0' }}>
               {I.play(10)} Run
             </Btn>
           </span>
@@ -1335,7 +1343,7 @@ function SkillRows({ skills, q, locked }: { skills: Skill[]; q: string; locked: 
 
 function FolderGroup({ folder, skills, q, locked }: { folder: string; skills: Skill[]; q: string; locked: boolean }) {
   const [open, setOpen] = useKeep(`folder:${folder}`, true)
-  const [more, setMore] = useKeep(`more:${folder}`, false)
+  const [more, setMore] = useKeep(`more:${folder}`, !!useExt())
   const moreAtStart = useRef(more).current
   const shown = more ? skills : skills.slice(0, 3)
   return (
@@ -1362,6 +1370,7 @@ function FolderGroup({ folder, skills, q, locked }: { folder: string; skills: Sk
 
 export function SkillsSection() {
   const { s, d, rescanSkills } = useOv()
+  const ext = useExt()
   const [q, setQ] = useKeep('skills:q', '')
   const [folders, setFolders] = useKeep('skills:folders', SEARCHED_FOLDERS)
   const [adding, setAdding] = useState(false)
@@ -1382,23 +1391,22 @@ export function SkillsSection() {
   const listRef = useRef<HTMLDivElement>(null)
 
   return (
-    <Body>
+    <Body notice={ext && <Alerts />} footer={ext && <ext.Footer />}>
       <Header textRight
-        right={
+        right={!ext &&
           <button data-hit onClick={rescanSkills} disabled={scanning} style={{ ...T.control, color: C.text3, fontWeight: 500, opacity: scanning ? 0.5 : 1 }}>
             Rescan
-          </button>
-        }
+          </button>}
       >
         Skills
       </Header>
-      <SearchField
+      {!ext && <SearchField
         value={q}
         onChange={setQ}
         disabled={scanning}
         onArrowDown={() => listRef.current?.querySelector<HTMLElement>('[data-row][tabindex]')?.focus()}
         placeholder={searchable ? `Search ${s.skills.length} skills` : 'Search skills'}
-      />
+      />}
 
       {nq ? (
         <div ref={listRef} onKeyDown={rowNav}>
@@ -1497,6 +1505,7 @@ export function SkillsSection() {
 }
 
 export function SkillDetail({ id }: { id: string }) {
+  const ext = useExt()
   const { s, d, askRun, copyText } = useOv()
   const back = () => d({ type: 'sub', sub: null })
   const k = s.skills.find((x) => x.id === id)
@@ -1511,8 +1520,8 @@ export function SkillDetail({ id }: { id: string }) {
     <Body
       footer={
         <>
-          <span style={{ ...T.meta, color: C.text3 }}>{s.agent ? '' : 'Needs an agent to run'}</span>
-          <Btn kind="primary" disabled={problem || !!s.run} onClick={() => askRun(k.id)}>
+          <span style={{ ...T.meta, color: C.text3 }}>{s.agent || ext ? '' : 'Needs an agent to run'}</span>
+          <Btn kind="primary" disabled={problem || (!!s.run && !ext)} onClick={() => askRun(k.id)}>
             {I.play(10)} Run
           </Btn>
         </>
@@ -1540,16 +1549,16 @@ export function SkillDetail({ id }: { id: string }) {
       {k.description && <Desc underTitle={k.tag !== 'missing' && k.tag !== 'error'}>{k.description}</Desc>}
       {/* One block of settings, a divider between each: what it does, how its pins look, where it lives. */}
       {/* The hint runs the row's full width under the label and tabs, so it never wraps beside them. */}
-      <Row first={!k.description} style={{ flexWrap: 'wrap', rowGap: 0 }}>
+      {!ext && <Row first={!k.description} style={{ flexWrap: 'wrap', rowGap: 0 }}>
         <span>Mode</span>
         <Seg label="Mode" value={k.mode} onChange={(v) => d({ type: 'skill', id: k.id, patch: { mode: v } })} options={[['flag', 'Flag'], ['comment', 'Comment'], ['fix', 'Fix']]} />
         {/* Changes with the mode; wraps short of the tabs above it. */}
         <Sub style={{ flexBasis: '100%', maxWidth: 'calc(100% - 160px)', textWrap: 'pretty' }}>{MODE_HINT[k.mode]}</Sub>
-      </Row>
-      <Row>
+      </Row>}
+      <Row first={!!ext}>
         <div style={{ minWidth: 0 }}>
           Pin colour
-          <Sub>{color ? `${COLOR_NAME[color]} for every pin` : 'Red, orange or yellow by severity'}</Sub>
+          <Sub>{color ? `${COLOR_NAME[color]} for every pin` : ext ? 'Yellow for every pin' : 'Red, orange or yellow by severity'}</Sub>
         </div>
         <SkillColorPick
           value={color}
@@ -1559,7 +1568,7 @@ export function SkillDetail({ id }: { id: string }) {
           }}
         />
       </Row>
-      <Row>
+      {!ext && <Row>
         <div style={{ minWidth: 0, flex: 1 }}>
           Path
           {/* Shortened in the middle: the file name always shows. */}
@@ -1570,7 +1579,7 @@ export function SkillDetail({ id }: { id: string }) {
           {k.copies && k.copies > 1 && <Sub>{k.copies} copies found · using this project’s</Sub>}
         </div>
         <CopyLink text={k.path} label="Copy path" copy={copyText} />
-      </Row>
+      </Row>}
     </Body>
   )
 }
@@ -1585,11 +1594,14 @@ const PINS_HINT = {
 
 export function SettingsSection() {
   const { s, d, connect } = useOv()
+  const ext = useExt()
+  const hints = ext ? { all: `Every ${ext.words.one.toLowerCase()} gets a pin`, errors: '', off: `No pins, everything stays in ${ext.words.many}` } : PINS_HINT
   // Connected for real: the agent that started Overlay. Only it can end the session.
   const real = s.link?.agent
   return (
     <Body>
       <Header>Settings</Header>
+      {ext ? <ext.Settings /> : <>
       <GroupLabel>Agent</GroupLabel>
       <Row first>
         <span>{s.agent ? <Status color={C.green}>{real ? agentName(real) : 'Claude Code'}</Status> : 'No agent'}</span>
@@ -1614,14 +1626,15 @@ export function SettingsSection() {
         </div>
         <Switch label="Ask before running" on={s.settings.askRun} onChange={(v) => d({ type: 'settings', patch: { askRun: v } })} />
       </Row>
-      <GroupLabel>Balloon</GroupLabel>
+      </>}
+      <GroupLabel>{ext?.name ?? 'Balloon'}</GroupLabel>
       {/* Tabs under the text, so the line that says what the picked one does has the full width. */}
       <Row first style={{ flexDirection: 'column', alignItems: 'flex-start', gap: SP.item }}>
         <div>
           Pins on the page
-          <Sub>{PINS_HINT[s.settings.livePins]}</Sub>
+          <Sub>{hints[s.settings.livePins]}</Sub>
         </div>
-        <Seg label="Pins on the page" value={s.settings.livePins} onChange={(v) => d({ type: 'settings', patch: { livePins: v } })} options={[['all', 'All'], ['errors', 'Errors and warnings'], ['off', 'None']]} />
+        <Seg label="Pins on the page" value={s.settings.livePins} onChange={(v) => d({ type: 'settings', patch: { livePins: v } })} options={ext ? [['all', 'All'], ['off', 'None']] : [['all', 'All'], ['errors', 'Errors and warnings'], ['off', 'None']]} />
       </Row>
       <Row>
         <span>Balloon mode</span>
@@ -1675,8 +1688,26 @@ export function Snippet({ text, label }: { text: string; label: string }) {
 
 // Setup is one paste: the agent runs the command, which adds Overlay to the
 // project's .mcp.json (.codex/config.toml for Codex). The status line follows the real connection live.
+const SETUP_TOP = { display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: `${SP.item}px ${SP.item}px ${SP.section}px` } as const
+
 export function SetupSection() {
   const { s, d } = useOv()
+  const ext = useExt()
+  const said = ext?.useSays()
+  if (ext && said)
+    return (
+      <Body>
+        <Header>
+          <BackTitle onBack={() => d({ type: 'sub', sub: null })}>{ext.setup.title}</BackTitle>
+        </Header>
+        <div style={SETUP_TOP}>
+          <Illustration scene="connect" tied={said.on} />
+          <EmptyWords title={said.on ? `${ext.name} is running` : `${ext.name} isn’t running`} sub={said.on ? 'You can now design on this page.' : 'Start it below and leave it open.'} />
+        </div>
+        <GroupLabel>In a terminal, in your project</GroupLabel>
+        <Snippet text={ext.setup.command} label="Copy command" />
+      </Body>
+    )
   const root = process.env.NEXT_PUBLIC_BALLOON_ROOT ?? 'balloon'
   const command = DEMO ? `node "${root}/server/balloon-server.mjs" setup` : `npx -y ${PACKAGE} setup`
   const prompt = `Add Balloon to this project: run ${command} in the project folder (add --codex if you are Codex). Then tell me to start a new session here, so Balloon connects.`
@@ -1689,7 +1720,7 @@ export function SetupSection() {
         <BackTitle onBack={() => d({ type: 'sub', sub: null })}>Set up your agent</BackTitle>
       </Header>
       {/* Where it stands, first: the string ties on when your agent connects. */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: `${SP.item}px ${SP.item}px ${SP.section}px` }}>
+      <div style={SETUP_TOP}>
         <Illustration scene="connect" tied={!!agent} />
         <EmptyWords title={where} sub={next} />
       </div>

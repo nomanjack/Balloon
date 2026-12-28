@@ -1,22 +1,15 @@
-/* The made-up product on /kite only. Kite styles itself. */
-.studio { color-scheme: dark; --ink: #eceee9; --muted: #a0a89c; --line: #2f342d; --paper: #141613; --raised: #1c1f1b; --leaf: #7cc48b; --clay: #f0916a; background: var(--paper); color: var(--ink); min-height: 100vh; font-size: 15px; line-height: 1.5; padding-bottom: 80px; }
-.studio .bar { display: flex; align-items: center; gap: 32px; padding: 0 32px; height: 64px; border-bottom: 1px solid var(--line); }
-.studio .brand { font-size: 17px; letter-spacing: -.01em; }
-.studio nav { display: flex; gap: 20px; flex: 1; }
-.studio nav a { color: var(--muted); padding: 8px 0; }
-.studio nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px var(--leaf); }
-.studio main { max-width: 1120px; margin: 0 auto; padding: 40px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
-.studio h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.02em; margin: 0; }
-.studio h2 { font-size: 18px; margin: 0 0 12px; }
-.studio .btn { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font-size: 14px; }
-.studio .btn:hover { border-color: var(--muted); }
-.studio .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.studio .stat { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); padding: 16px; display: grid; gap: 4px; }
-.studio .stat-label { color: var(--muted); font-size: 14px; }
-.studio .stat-value { font-size: 26px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
-.studio table { width: 100%; border-collapse: collapse; }
-.studio th { text-align: left; font-weight: 500; font-size: 14px; color: var(--muted); }
-.studio th, .studio td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); }
-.studio .invoices ul { list-style: none; margin: 0; padding: 0; }
-.studio .invoices li { display: grid; grid-template-columns: 1fr 120px 140px auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.studio .late { color: var(--clay); }
+/* The lo-fi screen on /kite, in the greys of the hero's placeholder on Balloon's own page. Kite styles itself. */
+.lofi { --bar: #dcdcd8; --strong: #c4c4bf; --block: #f4f4f2; --line: #ecece9; background: #fff; min-height: 100vh; padding-bottom: 96px; }
+.lofi i { display: block; height: 12px; max-width: 100%; border-radius: 6px; background: var(--bar); }
+.lofi i.strong { background: var(--strong); }
+.lofi i.big { height: 24px; border-radius: 8px; background: var(--strong); }
+.lofi button { width: 104px; height: 36px; border: 0; border-radius: 10px; background: #e6e6e2; }
+.lofi header { display: flex; align-items: center; gap: 40px; height: 72px; padding: 0 32px; border-bottom: 1px solid var(--line); }
+.lofi nav { display: flex; gap: 24px; flex: 1; }
+.lofi main { max-width: 1080px; margin: 0 auto; padding: 48px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
+.lofi .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+.lofi .stat { display: grid; gap: 16px; padding: 24px; border-radius: 12px; background: var(--block); }
+.lofi table { width: 100%; margin-top: 12px; border-collapse: collapse; }
+.lofi th, .lofi td { padding: 18px 16px 18px 0; border-bottom: 1px solid var(--line); }
+.lofi ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.lofi li { display: grid; grid-template-columns: 1fr 120px 140px auto; gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
