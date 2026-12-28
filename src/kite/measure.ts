@@ -2,7 +2,7 @@
 // phone and desktop, and how fast this one came up. It would rather miss
 // something than be wrong. Nothing leaves the machine.
 import { isOverlayNode, selectorFor } from '../overlay/dom'
-import { MONO, NOTCH_H, Z } from '../overlay/tokens'
+import { EASE_OUT, M, MONO, NOTCH_H, SLOW, Z, reduced } from '../overlay/tokens'
 import { find, markup, nameOf, show, takesSince, type Drawn } from './page'
 
 export interface Found {
@@ -51,22 +51,30 @@ const SEE = 'data-kite-see'
  * Your page again, at any width. Out of sight it's only measured; `seen`, it's
  * put in front of you to use, with an edge to drag. `onDrag` as you do.
  */
-export async function openFrame(seen?: { onDrag: (w: number) => void }) {
+export async function openFrame(seen?: { width?: number; onDrag: (w: number, letGo?: boolean) => void }) {
   const el = document.createElement('iframe')
   el.setAttribute(FRAME, '')
   el.title = 'Your page at another width'
-  let width = WIDTHS[0]
+  let width = seen?.width ?? WIDTHS[0]
   let aside = 0
+  let closed = false
   const box = document.createElement('div')
   box.setAttribute('data-overlay', 'frame')
+  // The paper your page is on. It fills the stage and is clipped to the page's
+  // size, so a new width is one transition: it turns round from wherever it is,
+  // and your page is laid out once, not on every frame.
+  const paper = document.createElement('div')
   const edge = document.createElement('div')
   if (seen) {
     box.style.cssText = `all:initial;position:fixed;inset:0;z-index:${Z};background:${MONO[400]};display:block`
-    el.style.cssText = 'all:initial;position:absolute;display:block;background:#fff;border-radius:12px;transform-origin:0 0'
+    paper.style.cssText = 'all:initial;position:absolute;inset:0;display:block;background:#fff'
+    el.style.cssText = 'all:initial;position:absolute;left:0;top:0;display:block;background:#fff;transform-origin:0 0;opacity:0'
     edge.setAttribute('data-kite-edge', '')
     edge.title = 'Drag to change the width'
-    edge.style.cssText = `all:initial;position:absolute;width:20px;cursor:ew-resize;touch-action:none;background:linear-gradient(${MONO[600]},${MONO[600]}) center / 4px 40px no-repeat`
-    box.append(el, edge)
+    // 44px to grab, 4 to see.
+    edge.style.cssText = `all:initial;position:absolute;left:0;top:0;width:44px;cursor:ew-resize;touch-action:none;background:linear-gradient(${MONO[600]},${MONO[600]}) 8px center / 4px 40px no-repeat`
+    paper.append(el)
+    box.append(paper, edge)
   } else {
     // On screen but see-through: a page that's hidden for real never loads its lazy parts.
     box.style.cssText = 'all:initial;position:fixed;left:0;top:0;z-index:-1;opacity:0;pointer-events:none'
@@ -75,34 +83,69 @@ export async function openFrame(seen?: { onDrag: (w: number) => void }) {
     box.inert = true
     box.append(el)
   }
-  const place = () => {
+  /** Where the page is on the stage: left, width as drawn, and its scale. */
+  let now = { left: 0, w: 0, k: 1 }
+  /** The paper, the page on it and the edge move as one. */
+  const move = (glide: boolean) => {
+    const how = glide && !reduced() ? `${M.resizeMs * SLOW}ms ${M.resize.slice(M.resize.indexOf(' ') + 1)}` : ''
+    paper.style.transition = how && `clip-path ${how}`
+    el.style.transition = edge.style.transition = how && `transform ${how}`
+    const h = Math.min(window.innerHeight - NOTCH_H - EDGE * 2, tall(width) * now.k)
+    el.style.width = `${width}px`
+    el.style.height = `${h / now.k}px`
+    el.style.transform = `translate(${now.left}px, ${EDGE}px) scale(${now.k})`
+    paper.style.clipPath = `inset(${EDGE}px ${document.documentElement.clientWidth - now.left - now.w}px ${window.innerHeight - EDGE - h}px ${now.left}px round 12px)`
+    edge.style.height = `${h}px`
+    edge.style.transform = `translate(${now.left + now.w}px, ${EDGE}px)`
+  }
+  const place = (glide = false) => {
     if (!seen) return void (el.style.width = `${width}px`)
     const vw = document.documentElement.clientWidth
-    const room = window.innerHeight - NOTCH_H - EDGE * 2
     const k = Math.min(1, (vw - EDGE * 2 - 20) / width)
     const w = width * k
-    const h = Math.min(room, tall(width) * k)
     // A narrow one steps to the left of the open panel; a wide one can't.
-    const left = aside && w + 32 <= (vw - aside) / 2 ? ((vw - aside) / 2 - w - 20) / 2 : (vw - w) / 2
-    Object.assign(el.style, { width: `${width}px`, height: `${h / k}px`, left: `${left}px`, top: `${EDGE}px`, transform: `scale(${k})` })
-    Object.assign(edge.style, { left: `${left + w}px`, top: `${EDGE}px`, height: `${h}px` })
+    now = { k, w, left: aside && w + 32 <= (vw - aside) / 2 ? ((vw - aside) / 2 - w - 20) / 2 : (vw - w) / 2 }
+    move(glide)
   }
   place()
-  window.addEventListener('resize', place)
+  const resized = () => place()
+  window.addEventListener('resize', resized)
+  let finger: number | null = null
   edge.onpointerdown = (e) => {
+    // One finger at a time.
+    if (finger !== null) return
+    finger = e.pointerId
     edge.setPointerCapture(e.pointerId)
     e.preventDefault()
-    const from = { x: e.clientX, w: width, k: el.getBoundingClientRect().width / width, mid: !aside }
+    // From where it is right now, even halfway through a move.
+    const x = new DOMMatrix(getComputedStyle(edge).transform).e
+    const from = { x: e.clientX, edge: x, mid: now.left + now.w / 2, k: now.k }
     el.style.pointerEvents = 'none'
+    const most = Math.min(1920, (document.documentElement.clientWidth - EDGE * 2 - 20) / from.k)
     edge.onpointermove = (m) => {
-      width = Math.round(Math.min(1920, Math.max(240, from.w + ((m.clientX - from.x) * 2) / from.k)))
-      place()
-      seen?.onDrag(width)
+      if (m.pointerId !== finger) return
+      // The edge is the finger: no easing, and the same scale until it's let go.
+      const raw = ((from.edge + m.clientX - from.x - from.mid) * 2) / from.k
+      const held = Math.min(most, Math.max(240, raw))
+      // Past the end it gives a little instead of stopping dead.
+      width = Math.round(held + (raw - held) * 0.2)
+      now = { k: from.k, w: width * from.k, left: from.mid - (width * from.k) / 2 }
+      move(false)
+      seen?.onDrag(Math.round(held))
     }
-    edge.onpointerup = edge.onpointercancel = () => {
+    edge.onpointerup = edge.onpointercancel = (u) => {
+      if (u.pointerId !== finger) return
+      finger = null
       edge.onpointermove = null
       el.style.pointerEvents = ''
+      width = Math.round(Math.min(most, Math.max(240, width)))
+      place(true)
+      seen?.onDrag(width, true)
     }
+  }
+  if (seen) {
+    box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.pageInMs * SLOW, easing: EASE_OUT })
+    if (!reduced()) paper.animate([{ scale: 0.97 }, { scale: 1 }], { duration: M.pageInMs * SLOW, easing: EASE_OUT })
   }
   // Kite's keys work from inside it too.
   const pass = (e: KeyboardEvent) => {
@@ -117,9 +160,15 @@ export async function openFrame(seen?: { onDrag: (w: number) => void }) {
   })
   el.src = window.location.href
   document.body.append(box)
-  const close = () => {
-    window.removeEventListener('resize', place)
-    box.remove()
+  /** `now`: from the keyboard, so nothing plays. */
+  const close = (now = false) => {
+    if (closed) return
+    closed = true
+    window.removeEventListener('resize', resized)
+    if (!seen || now) return box.remove()
+    // Your own page takes clicks again at once, not when this has faded.
+    box.style.pointerEvents = el.style.pointerEvents = edge.style.pointerEvents = paper.style.pointerEvents = 'none'
+    box.animate([{ opacity: getComputedStyle(box).opacity }, { opacity: 0 }], { duration: M.pageOutMs * SLOW, easing: EASE_OUT, fill: 'forwards' }).onfinish = () => box.remove()
   }
   try {
     await Promise.race([
@@ -133,6 +182,11 @@ export async function openFrame(seen?: { onDrag: (w: number) => void }) {
     if (!doc?.body?.childElementCount || doc.location.href === 'about:blank') throw new Error('This app won’t load in a frame, so other widths can’t be shown')
     if (doc.location.pathname !== window.location.pathname) throw new Error('The page sent itself somewhere else')
     await settled(doc)
+    // Not a white sheet that turns into a page: it comes up once it's there.
+    if (seen) {
+      el.style.opacity = '1'
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.pageInMs * SLOW, easing: EASE_OUT })
+    }
     return {
       /** Read again each time: the page in it may reload. */
       get doc() {
@@ -142,18 +196,20 @@ export async function openFrame(seen?: { onDrag: (w: number) => void }) {
         return width
       },
       get open() {
-        return box.isConnected
+        return !closed
       },
-      async size(w: number) {
+      /** `quick`: from the keyboard, so it's there at once. */
+      async size(w: number, quick = false) {
         width = w
-        place()
+        place(!quick)
         await wait(60)
         await settled(this.doc, 120, 1200)
       },
       /** The panel is open, this wide: keep clear of it when there's room. */
       beside(panel: number) {
+        if (aside === panel) return
         aside = panel
-        place()
+        if (finger === null) place(true)
       },
       close,
     }

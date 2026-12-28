@@ -8,7 +8,7 @@ import { outlined } from '../overlay/Pins'
 import { EmptyBtn, UndoNote } from '../overlay/sections'
 import { Ctx, useOv, type Api, type State } from '../overlay/store'
 import { C, LINK, N, PANEL_W, SKILL_HUE, SP, T, TAB, Z } from '../overlay/tokens'
-import { Btn, GroupLabel, I, Row, Seg, Status, Sub, Switch } from '../overlay/ui'
+import { Btn, GroupLabel, I, Row, Seg, Settle, Status, Sub, Switch } from '../overlay/ui'
 import { poster, useSession, type CheckId, type Draft, type Job, type Kind } from './link'
 import { WIDTHS, checkSpeed, checkWidths, fitTakes, live, openFrame, speedStats, stillBreaks, watchSpeed, type Fit, type Found, type Frame } from './measure'
 import { describe, find, jobAt, mark, markOf, nameOf, pickable, reference, show, wholePage, wider, type Drawn } from './page'
@@ -144,6 +144,9 @@ function useEngine(base: string) {
     return el
   }, [])
   const placed = useRef(new Set<string>())
+  /** What stood on the page last, per design; and whether the arrow keys just changed it. */
+  const stood = useRef(new Map<string, string | null>())
+  const byKey = useRef(false)
   useEffect(() => {
     const sync = () => {
       setPath(window.location.pathname)
@@ -162,9 +165,15 @@ function useEngine(base: string) {
         // Once it's in the code, the page itself is the design.
         const take = j.kept?.status === 'done' || !el || taken.has(el) ? undefined : j.takes.find((t) => t.id === shown[j.id] && t.status === 'ready')
         if (take) taken.add(el!)
-        show(document, j.id, take ? el : null, take ? (take as Drawn) : null)
+        // A take that's chosen, or has just arrived, fades in. Not what was here on load, and not from the arrow keys.
+        const was = stood.current.get(j.id)
+        const is = take?.id ?? null
+        stood.current.set(j.id, is)
+        const fade = was !== undefined && was !== is && !byKey.current
+        show(document, j.id, take || fade ? el : null, take ? (take as Drawn) : null, fade)
         placed.current.add(j.id)
       }
+      byKey.current = false
       for (const j of jobs) mark(j.id, elOf(j))
     }
     sync()
@@ -251,7 +260,7 @@ function useEngine(base: string) {
     [d, session],
   )
 
-  const viewRef = useRef<{ view: { width: number } | null; viewAt: (w: number) => Promise<void>; unview: () => void }>({ view: null, viewAt: async () => {}, unview: () => {} })
+  const viewRef = useRef<{ view: { width: number } | null; viewAt: (w: number, selector?: string, quick?: boolean) => Promise<void>; unview: (quick?: boolean) => void }>({ view: null, viewAt: async () => {}, unview: () => {} })
   // ── Keys ───────────────────────────────────────────────────────────────────
   const down = useRef(0)
   const talk = useCallback(
@@ -295,13 +304,13 @@ function useEngine(base: string) {
         if (e.key === 'Escape' && !s.popupId && !s.open) {
           e.preventDefault()
           e.stopPropagation()
-          return v.unview()
+          return v.unview(true)
         }
         const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
         const next = by > 0 ? WIDTHS.find((w) => w > v.view!.width) : WIDTHS.findLast((w) => w < v.view!.width)
         if (by && s.popupId !== job?.id) {
           e.preventDefault()
-          return next ? void v.viewAt(next) : undefined
+          return next ? void v.viewAt(next, undefined, true) : undefined
         }
       }
       // Arrows are the page's until you're on a design's own page.
@@ -309,6 +318,7 @@ function useEngine(base: string) {
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && choices.length > 1) {
         e.preventDefault()
         const at = Math.max(0, choices.indexOf(shown[job.id] ?? null))
+        byKey.current = true
         const next = choices[(at + (e.key === 'ArrowRight' ? 1 : choices.length - 1)) % choices.length]
         setShown((s) => ({ ...s, [job.id]: next }))
       }
@@ -359,28 +369,38 @@ function useEngine(base: string) {
   // Your real page, live, in front of the one you're on: use it, drag its edge.
   const frame = useRef<Frame | null>(null)
   const opening = useRef<Promise<Frame> | null>(null)
+  const counted = useRef(0)
   /** The width it's at, and what breaks there. Null: your page as it is. */
   const [view, setView] = useState<{ width: number; n: number; text: string } | null>(null)
-  const stage = () =>
-    (opening.current ??= openFrame({ onDrag: (width) => setView((v) => ({ n: 0, text: '', ...v, width })) }).then(
+  const stage = (width?: number) =>
+    (opening.current ??= openFrame({
+      width,
+      onDrag: (width, letGo) => {
+        // The page follows your finger by itself; the notch only needs to keep up.
+        const t = performance.now()
+        if (!letGo && t - counted.current < 80) return
+        counted.current = t
+        setView((v) => ({ n: 0, text: '', ...v, width }))
+      },
+    }).then(
       (f) => (frame.current = f),
       (e) => {
         opening.current = null
         throw e
       },
     ))
-  const unview = useCallback(() => {
-    void opening.current?.then((f) => f.close(), () => {})
+  const unview = useCallback((quick?: boolean) => {
+    void opening.current?.then((f) => f.close(quick === true), () => {})
     opening.current = frame.current = null
     setView(null)
   }, [])
-  const viewAt = async (width: number, selector?: string) => {
+  const viewAt = async (width: number, selector?: string, quick = false) => {
     if (!width) return unview()
     setView((v) => ({ n: 0, text: '', ...v, width }))
     try {
-      const f = await stage()
+      const f = await stage(width)
       f.beside(get().open ? PANEL_W.compact : 0)
-      await f.size(width)
+      await f.size(width, quick)
       if (!f.open) return
       // Up and down only: seeing it run off the side is the point.
       const r = selector && f.doc.querySelector(selector)?.getBoundingClientRect()
@@ -391,7 +411,7 @@ function useEngine(base: string) {
       setError((e as Error).message)
     }
   }
-  useEffect(() => unview, [unview])
+  useEffect(() => () => unview(true), [unview])
   viewRef.current = { view, viewAt, unview }
   const viewing = !!view
   // The same takes stand on it, and what breaks is outlined as you go.
@@ -805,7 +825,7 @@ function useNotch(k: Engine): Pick<Says, 'message' | 'act'> {
   if (k.error) return { message: { id: 'error', dot: C.orange, text: short(k.error, 46) } }
   if (k.tried && !k.session) return { message: { id: 'off', dot: C.orange, text: 'Kite isn’t running' } }
   if (k.checking && s.run) return { message: null }
-  if (k.view) return { message: { id: 'view', dot: k.view.n ? C.red : k.view.text ? C.green : N.text, text: [`${k.view.width}px`, k.view.text].filter(Boolean).join(' · '), action: button('Done') }, act: k.unview }
+  if (k.view) return { message: { id: 'view', dot: k.view.n ? C.red : k.view.text ? C.green : N.text, text: [`${k.view.width}px`, k.view.text].filter(Boolean).join(' · '), action: button('Done') }, act: () => k.unview() }
   if (k.verdict) return { message: { id: 'verdict', dot: C.green, text: k.verdict } }
   if (s.undo) return { message: { ...messageFor({ ...s, run: null })!, text: 'Design dismissed' } }
   if (job?.kept?.status === 'writing') return { message: { id: 'writing', dot: N.text, breathe: true, text: `Writing it into your code · ${since(job.kept.startedAt)}` } }
@@ -850,7 +870,8 @@ function Card({ f }: { f: Finding }) {
   const fit = k.fits[k.shown[j.id] ?? '']
   const failed = ready.length ? j.takes.filter((t) => t.status === 'failed' && !t.from) : []
   return (
-    <>
+    // Takes and what they measure turn up while you read: the card grows to fit instead of jumping.
+    <Settle on={`${ready.length}|${busy.length}|${failed.length}|${fit?.text ?? ''}`}>
       {ready.length > 0 && (
         <div style={{ display: 'flex', marginTop: SP.part, overflowX: 'auto' }}>
           <Seg label="Take" value={k.shown[j.id] ?? ''} onChange={(v) => k.choose(j.id, v || null)} options={[['', 'Original'], ...ready.map((t, i): [string, string] => [t.id, String(i + 1)])]} />
@@ -886,7 +907,7 @@ function Card({ f }: { f: Finding }) {
           ))}
         </div>
       )}
-    </>
+    </Settle>
   )
 }
 

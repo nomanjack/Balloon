@@ -1,6 +1,7 @@
 // Everything Kite does to the page itself: reading an element for the
 // designers, and standing a take in for it.
 import { isOverlayNode, selectorFor } from '../overlay/dom'
+import { EASE_OUT, M, SLOW } from '../overlay/tokens'
 
 const TAKE = 'data-kite-take'
 const HIDDEN = 'data-kite-hidden'
@@ -86,14 +87,17 @@ function styleFor(doc: Document, key: string): HTMLStyleElement {
  * original stays where React put it, only hidden, so the app keeps working
  * and nothing is lost whatever a take does.
  */
-export function show(doc: Document, key: string, original: HTMLElement | null, take: Drawn | null) {
+export function show(doc: Document, key: string, original: HTMLElement | null, take: Drawn | null, fade = false) {
   const current = doc.querySelector<HTMLElement>(`[${TAKE}][data-kite-job="${key}"]`)
   if (current && take && current.getAttribute(TAKE) === take.id && originalOf.get(current) === original) return
   if (current) {
     originalOf.get(current)?.removeAttribute(HIDDEN)
     current.remove()
   }
-  if (!take || !original) return void doc.getElementById(`kite-${key}`)?.remove()
+  if (!take || !original) {
+    if (fade && current && original?.isConnected) arrive(original)
+    return void doc.getElementById(`kite-${key}`)?.remove()
+  }
   const el = toElement(doc, take.html)
   if (!el) return
   if (doc === document) firstTake = Math.min(firstTake, performance.now())
@@ -104,7 +108,10 @@ export function show(doc: Document, key: string, original: HTMLElement | null, t
   originalOf.set(el, original)
   original.setAttribute(HIDDEN, '')
   original.after(el)
+  if (fade) arrive(el)
 }
+/** Another version in the same place: a short fade says it changed. Opacity only, so a take's own layout is never touched. */
+const arrive = (el: Element) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.pageInMs * SLOW, easing: EASE_OUT })
 
 /** Runs `fn` with every take lifted out, so selectors count the app's own elements only. */
 function without<V>(doc: Document, fn: () => V): V {
