@@ -144,3 +144,13 @@ test('a design asked for on a phone is drawn for the phone', async () => {
   assert.equal(job.takes[0].seenAt, 390)
   assert.match(takePrompt({ job: { ...job, context: { html: 'x' } }, take: job.takes[0] }), /at 390px wide/)
 })
+
+test('naming a state draws that one; naming none draws them all', async () => {
+  const { takesFor } = await import('../server/kite-prompts.mjs')
+  const names = (brief) => takesFor('states', brief).map(([n]) => n)
+  assert.deepEqual(names('show me the empty state for this section'), ['Empty'])
+  assert.deepEqual(names('empty and error states'), ['Empty', 'Error'])
+  for (const all of ['', 'the missing states', 'all the states, loading too']) assert.equal(names(all).length, 4)
+  assert.equal(takesFor('explore').length, 3)
+  assert.equal(takesFor('constructor'), null)
+})

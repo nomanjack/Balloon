@@ -792,8 +792,11 @@ function Popup({ placed }: { placed?: Placed }) {
   ]
   // Narrow windows have no room beside the pin: go under it before covering it.
   spots.splice(2, 0, { l: clampL(shown.x - POP_W / 2), t: shown.y + 22, right: true })
+  // Only the panel is in the way: still beside the pin, up clear of it, rather than on what it's about.
+  const lifted = pr ? pr.top + sy - 8 - outerH : baseTop
+  if (ext && lifted <= shown.y && lifted + outerH >= shown.y) spots.splice(1, 0, { l: shown.x + 22, t: lifted, right: true })
   const nearPin = (l: number) => l <= shown.x + 22 && l + POP_W >= shown.x - 22
-  const ok = spots.find((p, i) => inside(p.l) && p.t >= minTop && p.t + outerH <= floor && !hits(p.l, p.t) && (i < 2 || nearPin(p.l)))
+  const ok = spots.find((p, i) => inside(p.l) && p.t >= minTop && p.t + outerH <= floor && !hits(p.l, p.t) && (i < 2 || p.l === shown.x - 22 - POP_W || nearPin(p.l)))
   const lift = { l: clampL(shown.x + 22), t: pr ? Math.max(minTop, pr.top + sy - 8 - outerH) : baseTop, right: true }
   // No pin to sit beside: centred above the panel (or the notch), else over its top.
   const float = { l: clampL(sx + (vw - POP_W) / 2), t: Math.max(minTop, (pr ? pr.top + sy - 8 : floor) - outerH), right: true }

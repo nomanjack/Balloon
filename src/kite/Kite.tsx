@@ -433,7 +433,8 @@ function useEngine(base: string) {
     setView((v) => ({ n: 0, text: '', ...v, width }))
     try {
       const f = await stage(width)
-      f.beside(get().open ? PANEL_W.compact : 0)
+      const { open, popupId } = get()
+      if (open || !popupId) f.beside(open ? PANEL_W.compact : 0)
       await f.size(width, quick)
       if (!f.open) return
       // Up and down only: seeing it run off the side is the point.
@@ -461,9 +462,8 @@ function useEngine(base: string) {
       }
       // Its balloons stand on it too.
       for (const j of jobs) {
-        const el = inFront(j)
-        if (el) mark(j.id, el)
-        else spot(j.id, null)
+        // Not on it (a kept design can change what's around it): its card floats, like on the page itself.
+        mark(j.id, inFront(j))
       }
       const now = live(f)
       setView((v) => (v && (v.width !== f.width || v.n !== now.n || v.text !== now.text) ? { width: f.width, ...now } : v))
@@ -473,7 +473,10 @@ function useEngine(base: string) {
     return () => clearInterval(t)
   }, [viewing, jobs, shown, openId, inFront])
   useEffect(() => keepSpot(s.popupId), [s.popupId])
-  useEffect(() => frame.current?.beside(s.open ? PANEL_W.compact : 0), [s.open, view?.width])
+  // It steps aside for the panel, and back once your card is closed too: never in under a card.
+  useEffect(() => {
+    if (s.open || !s.popupId) frame.current?.beside(s.open ? PANEL_W.compact : 0)
+  }, [s.open, s.popupId, view?.width])
   // A width problem's card, opened while you look: go to where it's worst.
   useEffect(() => {
     const j = jobs.find((x) => x.id === s.popupId)

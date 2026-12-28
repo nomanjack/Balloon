@@ -17,6 +17,15 @@ export const JOBS = {
   tidy: [['Clean version', 'Bring this in line with the design system the project already has. Replace one-off colours, sizes, radii and spacing with the tokens, classes and components used elsewhere. Fix contrast below WCAG AA, wrong heading levels, missing labels, and missing hover, focus and disabled styles. Change nothing about the concept. In "why", name the biggest inconsistencies you removed.']],
 }
 
+const NAMED = { Empty: /\b(empty|no (data|results|items)|zero)\b/, Loading: /\b(loading|skeleton)\b/, Error: /\b(errors?|fail(s|ed|ure)?)\b/, Overflowing: /\b(overflow\w*|too (long|many|much)|long (names?|text|words?))\b/ }
+/** The takes a job starts with. Ask for the empty state and that's the one you get, not all four. */
+export function takesFor(kind, brief = '') {
+  const all = Object.hasOwn(JOBS, kind) ? JOBS[kind] : null
+  if (kind !== 'states' || /\b(all|every|missing|other)\b/i.test(brief)) return all
+  const named = all.filter(([n]) => NAMED[n].test(brief.toLowerCase()))
+  return named.length ? named : all
+}
+
 export const TAKE_SCHEMA = {
   type: 'object',
   properties: {

@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { BUILDER, DESIGNER, FIXER, JOBS, KEEP_SCHEMA, TAKE_SCHEMA, fixPrompt, keepPrompt, pluginBrief, takePrompt } from './kite-prompts.mjs'
+import { BUILDER, DESIGNER, FIXER, KEEP_SCHEMA, TAKE_SCHEMA, fixPrompt, keepPrompt, pluginBrief, takePrompt, takesFor } from './kite-prompts.mjs'
 import { readSkills } from './skills.mjs'
 
 const PORT = Number(process.env.KITE_PORT || 4849)
@@ -323,7 +323,7 @@ const routes = {
   },
   '/design'(b) {
     const skill = b.kind === 'plugin' ? plugins().find((k) => k.id === b.plugin) : undefined
-    const list = skill ? [[skill.name.slice(0, 60), pluginBrief(skill, readFileSync(skill.path, 'utf8').slice(0, 40_000))]] : Object.hasOwn(JOBS, b.kind) ? JOBS[b.kind] : null
+    const list = skill ? [[skill.name.slice(0, 60), pluginBrief(skill, readFileSync(skill.path, 'utf8').slice(0, 40_000))]] : takesFor(b.kind, text(b.brief, 4000))
     const c = b.context
     if (!list || !c || !text(c.html, 1) || !text(b.selector, 1)) return 'Needs an element and a job'
     const names = list.map(([n]) => n)
