@@ -43,13 +43,13 @@ Then run `npx -p balloon-help kite` in the project. Mount Kite or Balloon on a p
 
 | Say, or run from Skills | You get |
 | --- | --- |
-| "Test responsiveness" or "What breaks on a phone?" (Responsive) | Your page goes from 320 to 1440px in front of you. What runs off the screen, cut-off text and targets too small to tap are outlined, then listed |
+| "Test responsiveness" or "What breaks on a phone?" (Responsive) | Your page goes from 320 to 1440px in front of you. What runs off the screen, things that overlap, cut-off text and targets too small to tap are outlined, then listed |
 | "Show me this on a tablet", "See it at 600 pixels" | Your page at that width, live: scroll it, click it, drag its edge or press ← →. The notch says what breaks as you go. Point and talk there like anywhere else, and it's designed for that width first. Takes show there too. Esc goes back |
 | "How fast is this page?" (Speed) | When the main content shows, what moves, slow clicks, oversized images. The numbers are on the skill's page |
 
 Each problem is a balloon on the element that causes it, and Fix changes your code. After a Responsive fix the page is measured again, and the card says whether the problem is gone. Every take is tried at the same widths, too: its card says "Holds from 320 to 1440px", or where it breaks, with Make it fit.
 
-No agent runs until you press Fix. Speed is measured on your development build, so it's slower than the real thing: use it to find what's slow, not to report a score. Responsive needs an app that can load in a frame, and can't see overlaps.
+No agent runs until you press Fix. Speed is measured on your development build, so it's slower than the real thing: use it to find what's slow, not to report a score. Responsive needs an app that can load in a frame. It sees things that land on each other in the page's normal flow, but not ones placed by hand (`position: absolute`, negative margins), because those are often meant.
 
 ## Plugins
 

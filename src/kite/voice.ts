@@ -68,6 +68,8 @@ export function useVoice({ onHeard, onError }: { onHeard: (h: Heard) => void; on
 
   // On this device when the browser can: then no audio leaves it.
   useEffect(() => {
+    // Not in an automated browser: nobody talks there, and headless Chromium's tab crashes when asked.
+    if (navigator.webdriver) return
     Speech()?.available?.({ langs: [navigator.language], processLocally: true }).then((a) => setLocal(a === 'available'), () => {})
   }, [])
 

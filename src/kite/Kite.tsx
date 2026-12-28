@@ -755,7 +755,7 @@ function useEngine(base: string) {
     /** The take gets a riff that makes it hold. */
     mend: (j: Job, take: string) => {
       byVoice.current = false
-      void riff(j, take, `Make it hold from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px wide. ${fits[take]?.text}. Nothing cut off, no sideways scrolling, and keep how it looks on a wide screen.`)
+      void riff(j, take, `Make it hold from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px wide. ${fits[take]?.text}. Nothing cut off or overlapping, no sideways scrolling, and keep how it looks on a wide screen.`)
     },
     now: job ? (shown[job.id] ?? null) : null,
     setAloud, setPicking, setError, talk, act,

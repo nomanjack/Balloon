@@ -271,7 +271,9 @@ export function wider(el: HTMLElement): HTMLElement | null {
   return null
 }
 
-const ROLE: Record<string, string> = { A: 'Link', BUTTON: 'Button', NAV: 'Navigation', HEADER: 'Header', FOOTER: 'Footer', MAIN: 'Whole page', SECTION: 'Section', ARTICLE: 'Card', ASIDE: 'Sidebar', FORM: 'Form', TABLE: 'Table', UL: 'List', OL: 'List', LI: 'List item', TR: 'Row', TD: 'Cell', TH: 'Column heading', TBODY: 'Table rows', IMG: 'Image', INPUT: 'Field', H1: 'Heading', H2: 'Heading', H3: 'Heading', P: 'Text' }
+const ROLE: Record<string, string> = { A: 'Link', BUTTON: 'Button', NAV: 'Navigation', HEADER: 'Header', FOOTER: 'Footer', MAIN: 'Whole page', SECTION: 'Section', ARTICLE: 'Card', ASIDE: 'Sidebar', FORM: 'Form', SELECT: 'Field', TEXTAREA: 'Field', TABLE: 'Table', UL: 'List', OL: 'List', LI: 'List item', TR: 'Row', TD: 'Cell', TH: 'Column heading', TBODY: 'Table rows', IMG: 'Image', INPUT: 'Field', H1: 'Heading', H2: 'Heading', H3: 'Heading', P: 'Text' }
+/** What kind of thing it is, never its words: a problem is with "Text", not with "Amara Osei". */
+export const kindName = (el: Element) => (el.tagName === 'MAIN' ? 'The page' : (ROLE[el.tagName] ?? (!el.children.length && el.textContent?.trim() ? 'Text' : 'Block')))
 /** What a person would call it: "Section: Needs your review". */
 export function nameOf(el: HTMLElement): string {
   const role = ROLE[el.tagName]

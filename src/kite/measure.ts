@@ -3,7 +3,7 @@
 // something than be wrong. Nothing leaves the machine.
 import { isOverlayNode, selectorFor } from '../overlay/dom'
 import { EASE_OUT, M, MONO, NOTCH_H, SLOW, Z, reduced } from '../overlay/tokens'
-import { find, markup, nameOf, setStage, show, takesSince, type Drawn } from './page'
+import { find, kindName, markup, nameOf, setStage, show, takesSince, type Drawn } from './page'
 
 export interface Found {
   rule: string
@@ -260,44 +260,177 @@ export function live(f: Frame): { n: number; text: string } {
     st.textContent = `[${SEE}] { outline: 2px solid #ff3b4e !important; outline-offset: -2px !important; }`
     doc.head.append(st)
   }
-  const now = new Set<Element>(list.map((b) => b.el))
+  const now = new Set<Element>(list.flatMap((b) => (b.on ? [b.el, b.on] : [b.el])))
   doc.querySelectorAll(`[${SEE}]`).forEach((el) => !now.has(el) && el.removeAttribute(SEE))
   now.forEach((el) => !el.hasAttribute(SEE) && el.setAttribute(SEE, ''))
   return { n: each.length, text: !each.length ? 'everything fits' : each.length === 1 ? sayBreak(each[0]) : `${each.length} things break` }
 }
-const sayBreak = (b: Break) => ({ wide: `${nameOf(b.el).split(':')[0]} runs off the screen`, cut: 'Text is cut off', tap: `${b.el.tagName === 'A' ? 'Link' : b.el.tagName === 'SELECT' ? 'Field' : 'Button'} is too small to tap` })[b.rule]
+const sayBreak = (b: Break) =>
+  ({
+    wide: `${b.row && kindName(b.el) === 'Block' ? 'Row' : kindName(b.el)} runs off the screen`,
+    over: `${kindName(b.el)} overlaps ${b.on ? kindName(b.on).toLowerCase() : 'something'}`,
+    cut: 'Text is cut off',
+    tap: `${b.el.tagName === 'A' ? 'Link' : b.el.tagName === 'SELECT' ? 'Field' : 'Button'} is too small to tap`,
+  })[b.rule]
 
-type Break = { rule: 'wide' | 'cut' | 'tap'; el: HTMLElement; by: number; size?: string }
+/** `row`: its parts don't fit side by side. `on`: what it's on top of. */
+type Break = { rule: 'wide' | 'over' | 'cut' | 'tap'; el: HTMLElement; by: number; size?: string; row?: boolean; on?: HTMLElement }
+
+interface Piece { el: Element; l: number; t: number; r: number; b: number; h: number }
+const CONTROL = 'button, input:not([type=hidden]), select, textarea, [role=button]'
+/**
+ * Things in the page's own flow that land on each other: a button on the text
+ * beside it. What's placed on purpose is left alone: anything positioned, moved
+ * by a transform or a negative margin, or put in the same grid cell.
+ */
+function overlaps(doc: Document, all: HTMLElement[]): Break[] {
+  const win = doc.defaultView!
+  const styles = new Map<Element, CSSStyleDeclaration>()
+  const css = (el: Element) => styles.get(el) ?? (styles.set(el, win.getComputedStyle(el)), styles.get(el)!)
+  /** What can be seen of anything inside `el`. Null: nothing. */
+  type Area = { l: number; t: number; r: number; b: number }
+  const areas = new Map<Element, Area | null>()
+  const area = (el: Element | null): Area | null => {
+    if (!el || el === doc.documentElement) return { l: -1e6, t: -1e6, r: 1e6, b: 1e6 }
+    const had = areas.get(el)
+    if (had !== undefined) return had
+    let a = area(el.parentElement)
+    const cs = css(el)
+    if (a && (cs.visibility === 'hidden' || cs.opacity === '0')) a = null
+    if (a && el !== doc.body && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible')) {
+      const r = el.getBoundingClientRect()
+      a = { l: Math.max(a.l, r.left), t: Math.max(a.t, r.top), r: Math.min(a.r, r.right), b: Math.min(a.b, r.bottom) }
+    }
+    areas.set(el, a)
+    return a
+  }
+  const pieces: Piece[] = []
+  // `trim`: a line of text is taller than its letters, so lines that only touch don't count.
+  const add = (el: Element, r: DOMRect, within: Element | null, trim: number) => {
+    const a = area(within)
+    if (!a || r.width < 4 || r.height < 4) return
+    const p = { el, l: Math.max(a.l, r.left + 1), t: Math.max(a.t, r.top + trim), r: Math.min(a.r, r.right - 1), b: Math.min(a.b, r.bottom - trim), h: r.height }
+    if (p.r - p.l > 2 && p.b - p.t > 2) pieces.push(p)
+  }
+  const range = doc.createRange()
+  for (const el of all) {
+    if (pieces.length > 3000) break
+    if (el.matches(`${CONTROL}, img, video, canvas`)) add(el, el.getBoundingClientRect(), el.parentElement, 1)
+    let bare = !el.childElementCount
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3 && n.textContent?.trim()) {
+        bare = false
+        range.selectNodeContents(n)
+        for (const r of range.getClientRects()) add(el, r, el, r.height * 0.28)
+      } else if (n.nodeName.toLowerCase() === 'svg') add(n as Element, (n as Element).getBoundingClientRect(), el, 1)
+    }
+    // An empty block with a fill: a wireframe's bar, a swatch.
+    if (bare && !el.matches(`${CONTROL}, img, video, canvas`) && css(el).backgroundColor !== 'rgba(0, 0, 0, 0)') add(el, el.getBoundingClientRect(), el.parentElement, 1)
+  }
+  /** Put where it is by hand, somewhere between it and what they share. */
+  const placed = (el: Element, top: Element) => {
+    for (let p: Element | null = el; p && p !== top; p = p.parentElement) {
+      const cs = css(p)
+      if (/absolute|fixed|sticky/.test(cs.position) || (cs.position === 'relative' && [cs.left, cs.top, cs.right, cs.bottom].some((v) => v !== 'auto' && v !== '0px')) || cs.transform !== 'none' || cs.translate !== 'none' || cs.float !== 'none') return true
+      if ([cs.marginLeft, cs.marginTop, cs.marginRight, cs.marginBottom].some((v) => v.startsWith('-'))) return true
+    }
+    return false
+  }
+  const under = (el: Element, top: Element) => {
+    while (el.parentElement && el.parentElement !== top) el = el.parentElement
+    return el
+  }
+  const stacked = (a: Element, b: Element, top: Element) => {
+    if (!css(top).display.includes('grid')) return false
+    const [x, y] = [css(under(a, top)), css(under(b, top))]
+    return x.gridRowStart !== 'auto' && x.gridColumnStart !== 'auto' && x.gridRowStart === y.gridRowStart && x.gridColumnStart === y.gridColumnStart
+  }
+  const html = (el: Element) => ('offsetWidth' in el ? el : el.parentElement) as HTMLElement
+  const out = new Map<Element, Break>()
+  pieces.sort((a, b) => a.t - b.t)
+  for (let i = 0; i < pieces.length; i++) {
+    const a = pieces[i]
+    for (let k = i + 1; k < pieces.length && pieces[k].t < a.b - 3; k++) {
+      const b = pieces[k]
+      const w = Math.min(a.r, b.r) - Math.max(a.l, b.l)
+      const h = Math.min(a.b, b.b) - b.t
+      if (w < 4 || h < 3 || a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue
+      let top: Element = a.el
+      while (!top.contains(b.el)) top = top.parentElement!
+      // Words in one sentence, or a word in a control that's already counted.
+      if (placed(a.el, top) || placed(b.el, top) || stacked(a.el, b.el, top)) continue
+      if (a.el.parentElement?.closest(CONTROL) || b.el.parentElement?.closest(CONTROL)) continue
+      // Said of the button, not of the text it's on; else of the one that's drawn last.
+      const [ca, cb] = [a.el.matches(CONTROL), b.el.matches(CONTROL)]
+      const later = !!(a.el.compareDocumentPosition(b.el) & 4)
+      const [el, on] = (ca !== cb ? cb : later) ? [html(b.el), html(a.el)] : [html(a.el), html(b.el)]
+      const by = Math.round(Math.min(w, h))
+      if (el !== on && by > (out.get(el)?.by ?? 0)) out.set(el, { rule: 'over', el, on, by })
+    }
+  }
+  return [...out.values()]
+}
+
 /** What doesn't hold at the width the frame has now. `root`: only that, and what's in it. */
-function breaks(doc: Document, root?: Element | null): Break[] {
+export function breaks(doc: Document, root?: Element | null): Break[] {
   const win = doc.defaultView!
   const page = doc.documentElement.clientWidth
   const out: Break[] = []
-  const all = (root ? [root, ...root.querySelectorAll('*')] : [...doc.body.querySelectorAll('*')]).slice(0, 5000).filter((n) => !isOverlayNode(n) && 'offsetWidth' in n) as HTMLElement[]
+  const all = (root ? [root, ...root.querySelectorAll('*')] : [...doc.body.querySelectorAll('*')]).slice(0, 5000).filter((n) => !isOverlayNode(n) && 'offsetWidth' in n && n.checkVisibility()) as HTMLElement[]
   const past = (el: Element) => el.getBoundingClientRect().right - page
   /** Inside something that scrolls or crops on purpose: a carousel, a wide table in its own scroller. */
   const held = (el: Element) => {
     for (let p = el.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) if (win.getComputedStyle(p).overflowX !== 'visible') return true
     return false
   }
+  /** Small enough by itself, but pushed off by what's beside it: then it's the row that doesn't fit. */
+  const rowOf = (el: HTMLElement) => {
+    const p = el.parentElement
+    if (el === root || !p || p === doc.body || p === doc.documentElement || el.getBoundingClientRect().width > page) return null
+    const across = /flex|grid/.test(win.getComputedStyle(p).display)
+    const r = el.getBoundingClientRect()
+    return across && [...p.children].some((n) => n !== el && n.getBoundingClientRect().width > 1 && n.getBoundingClientRect().right <= r.left + 1 && n.getBoundingClientRect().bottom > r.top && n.getBoundingClientRect().top < r.bottom) ? p : null
+  }
+  const rows = new Map<HTMLElement, Break>()
   const wide = doc.documentElement.scrollWidth > page + 1 || doc.body.scrollWidth > page + 1
   for (const el of all) {
     const r = el.getBoundingClientRect()
     if (r.width < 2 || r.height < 2) continue
     const cs = win.getComputedStyle(el)
     if (cs.visibility === 'hidden' || cs.display === 'contents') continue
-    if (wide && past(el) > 1 && r.left < page && cs.position !== 'fixed' && !(el !== root && el.parentElement && el.parentElement !== doc.body && past(el.parentElement) > 1) && !held(el)) out.push({ rule: 'wide', el, by: Math.round(past(el)) })
+    if (wide && past(el) > 1 && r.left < page && cs.position !== 'fixed' && !(el !== root && el.parentElement && el.parentElement !== doc.body && past(el.parentElement) > 1) && !held(el)) {
+      const by = Math.round(past(el))
+      const row = rowOf(el)
+      const had = row && rows.get(row)
+      if (had) had.by = Math.max(had.by, by)
+      else {
+        const b: Break = row ? { rule: 'wide', el: row, by, row: true } : { rule: 'wide', el, by }
+        if (row) rows.set(row, b)
+        out.push(b)
+      }
+    }
     const words = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())
     if (words && /hidden|clip/.test(cs.overflowX) && cs.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 2) out.push({ rule: 'cut', el, by: el.scrollWidth - el.clientWidth })
     // A link in a sentence is as tall as its line: that's allowed.
     if (page <= 430 && el.matches('a, button, select, [role=button]') && cs.display !== 'inline' && Math.min(r.width, r.height) < 24 && !el.closest('[aria-hidden=true], [inert]')) out.push({ rule: 'tap', el, by: Math.round(24 - Math.min(r.width, r.height)), size: `${Math.round(r.width)} × ${Math.round(r.height)}px` })
   }
-  return out
+  return [...out, ...overlaps(doc, all)]
 }
 
+/** What holds both: to part two things, you need to see them together. */
+const shared = (a: Element, b: Element) => {
+  let p = a
+  while (!p.contains(b)) p = p.parentElement!
+  return p
+}
 const at = (ws: number[]) => (ws.length === 1 ? `At ${ws[0]}px` : `At ${ws.slice(0, -1).join(', ')} and ${ws.at(-1)}px`)
 /** Rows, cards and list items made alike are one problem, not five. */
 const alike = (selector: string) => selector.replace(/:nth-of-type\(\d+\)/g, '')
+
+const quoted = (el?: HTMLElement) => {
+  const words = el && (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim()
+  return words ? `“${words.length > 40 ? `${words.slice(0, 39).trimEnd()}…` : words}”` : `the ${el ? kindName(el).toLowerCase() : 'part'} beside it`
+}
 
 /** What breaks between phone and desktop. `onWidth` as each is done. */
 export async function checkWidths(onWidth: (i: number) => void = () => {}, frame?: Frame): Promise<Found[]> {
@@ -323,18 +456,18 @@ export async function checkWidths(onWidth: (i: number) => void = () => {}, frame
             at: w,
             widths: new Set([w]),
             same: new Set([selector]),
-            found: { rule: b.rule, severity: b.rule === 'wide' ? 'error' : 'warning', message: sayBreak(b), detail: '', selector, label: nameOf(b.el), html: markup(b.el, 8000) },
+            found: { rule: b.rule, severity: b.rule === 'wide' || b.rule === 'over' ? 'error' : 'warning', message: sayBreak(b), detail: '', selector, label: nameOf(b.el), html: markup(b.on ? shared(b.el, b.on) : b.el, 8000) },
           })
       }
     }
-    const rank = { wide: 0, cut: 1, tap: 2 }
+    const rank = { wide: 0, over: 1, cut: 2, tap: 3 }
     return [...seen.values()]
       .sort((a, b) => rank[a.b.rule] - rank[b.b.rule] || b.b.by - a.b.by)
       .slice(0, 8)
       .map(({ b, at: worst, found, widths, same }) => {
         const ws = [...widths]
         const more = same.size > 1 ? ` ${same.size - 1} more like it.` : ''
-        const what = { wide: `it runs ${ws.length > 1 ? 'up to ' : ''}${b.by}px past the edge.`, cut: `${b.by}px of its text is hidden.`, tap: `it’s ${b.size}. Fingers need 24 × 24.` }[b.rule]
+        const what = { wide: `it runs ${ws.length > 1 ? 'up to ' : ''}${b.by}px past the edge.`, over: `it’s on top of ${quoted(b.on)}.`, cut: `${b.by}px of its text is hidden.`, tap: `it’s ${b.size}. Fingers need 24 × 24.` }[b.rule]
         return { ...found, width: worst, detail: `${at(ws)}, ${what}${more}` }
       })
   } finally {
@@ -363,14 +496,16 @@ export async function fitTakes(key: string, selector: string, takes: Drawn[]): P
       const root = f.doc.querySelector(`[data-kite-job="${key}"]`)
       let worst: { w: number; by: number } | null = null
       let cut = 0
+      let over = ''
       for (const w of WIDTHS) {
         await f.size(w)
         for (const b of breaks(f.doc, root)) {
           if (b.rule === 'wide' && b.by > (worst?.by ?? 0)) worst = { w, by: b.by }
           if (b.rule === 'cut') cut ||= w
+          if (b.rule === 'over') over ||= `At ${w}px ${kindName(b.el).toLowerCase()} overlaps ${kindName(b.on!).toLowerCase()}`
         }
       }
-      out[t.id] = worst ? { ok: false, text: `At ${worst.w}px it runs ${worst.by}px past the edge` } : cut ? { ok: false, text: `At ${cut}px some text is cut off` } : { ok: true, text: `Holds from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px` }
+      out[t.id] = worst ? { ok: false, text: `At ${worst.w}px it runs ${worst.by}px past the edge` } : over ? { ok: false, text: over } : cut ? { ok: false, text: `At ${cut}px some text is cut off` } : { ok: true, text: `Holds from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px` }
       show(f.doc, key, null, null)
     }
     return out
