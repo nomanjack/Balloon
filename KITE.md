@@ -1,6 +1,6 @@
 # Kite
 
-Design by pointing and talking, on your running app. Built from Balloon: the same notch, panel and look, with designers behind it instead of a checklist.
+Design by pointing and talking, on your running app. Built from Balloon: the same notch, panel, balloons and cards. A design is a balloon on the page, a kind of design is a skill, and changing a take is a reply on its card.
 
 Hold `⌥K`, point at things, and say what you want:
 
@@ -16,7 +16,7 @@ npm run dev     # then open http://localhost:3210/kite
 npm run kite    # in a second terminal; leave it running
 ```
 
-Needs [Claude Code](https://claude.com/claude-code), signed in, and Chrome, Edge or Safari for voice. Each take is a Claude Code run, on your plan or key. In a browser without speech, `⌥P` lets you point and type.
+Needs [Claude Code](https://claude.com/claude-code), signed in, and Chrome, Edge or Safari for voice. Each take is a Claude Code run, on your plan or key. In a browser without speech, `⌥R` lets you point and type. The page at `/kite` is a white wireframe, so takes come back as wireframes too.
 
 ## In your own app
 
@@ -39,6 +39,23 @@ Then run `npx -p balloon-help kite` in the project. Mount Kite or Balloon on a p
 | "Make it work on a phone" | One design that holds from 320 to 1600px |
 | "Clean this up" | Back on your tokens, contrast and headings fixed, missing states added |
 
+## What it measures
+
+| Say, or run from Skills | You get |
+| --- | --- |
+| "What breaks on a phone?" (Responsive) | Your page loaded out of sight at 320, 390, 768, 1024 and 1440px: what runs off the screen, cut-off text, targets too small to tap |
+| "How fast is this page?" (Speed) | When the main content shows, what moves, slow clicks, oversized images. The numbers are on the skill's page |
+
+Each problem is a balloon on the element that causes it, and Fix changes your code. After a Responsive fix the page is measured again, and the card says whether the problem is gone. Every take is tried at the same widths, too: its card says "Holds from 320 to 1440px", or where it breaks, with Make it fit.
+
+No agent runs until you press Fix. Speed is measured on your development build, so it's slower than the real thing: use it to find what's slow, not to report a score. Responsive needs an app that can load in a frame, and can't see overlaps.
+
+## Plugins
+
+A plugin is a skill: a folder with a `SKILL.md`, in `.claude/skills` in your project or your home folder (`.agents/skills` works too). Each one is listed under Plugins. Run it, or say "use calm tables on this", and one designer draws a take by its rules. Skills written for something else are listed as well.
+
+## Talking to it
+
 While you look at a take, anything you say changes that take. Point at something else to start there.
 
 Commands only count when they're all you said: "keep it" keeps, "keep it calmer" is a change. Hold `⌥K` and let go to send, or tap it and pause. Clicking something while you talk pins it.
@@ -46,6 +63,7 @@ Commands only count when they're all you said: "keep it" keeps, "keep it calmer"
 ## What it can see and do
 
 - The server listens on `127.0.0.1` and answers only pages on `localhost`.
+- Fix, on something a check found, runs the same builder straight away, and can be undone the same way.
 - Designers get the element, the page's CSS that applies to it, and what you pointed at. They can read your project (not `.env` files) and can't change it.
 - Keep starts one builder that can edit files in the project, with no shell. Undo puts back exactly what was there, uncommitted work included, and refuses if you've edited those files since. It needs a git repository.
 - Scripts and off-site files are removed from takes before they're shown.
@@ -63,6 +81,7 @@ Commands only count when they're all you said: "keep it" keeps, "keep it calmer"
 - `src/kite/words.ts`: what was said. Which words point, commands, kinds of job. No DOM.
 - `src/kite/voice.ts`: listening, and tying words to where the pointer was.
 - `src/kite/page.ts`: reading an element for designers; standing a take in for it.
-- `src/kite/Kite.tsx`: the engine and its panel pages, plugged in through `src/overlay/extension.ts`.
+- `src/kite/measure.ts`: what breaks at which width, and what's slow. No agent.
+- `src/kite/Kite.tsx`: the engine. It turns designs into Balloon's findings and answers its buttons, through `src/overlay/extension.ts`.
 - `server/kite-prompts.mjs`: the briefs. Change these to change how it designs.
 - `npm test` runs the server with a stand-in agent.

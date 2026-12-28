@@ -9,9 +9,10 @@ import http from 'node:http'
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { BUILDER, DESIGNER, JOBS, KEEP_SCHEMA, TAKE_SCHEMA, keepPrompt, takePrompt } from './kite-prompts.mjs'
+import { BUILDER, DESIGNER, FIXER, JOBS, KEEP_SCHEMA, TAKE_SCHEMA, fixPrompt, keepPrompt, pluginBrief, takePrompt } from './kite-prompts.mjs'
+import { readSkills } from './skills.mjs'
 
 const PORT = Number(process.env.KITE_PORT || 4849)
 const ROOT = resolve(process.argv[2] ?? process.cwd())
@@ -37,9 +38,23 @@ try {
   }
 } catch {}
 
+// Any skill on this machine can design here: that's what a plugin is. The page
+// sends its id; the file comes from this list, never from the page.
+let shelf = { at: 0, list: [] }
+function plugins() {
+  if (Date.now() - shelf.at < 10_000) return shelf.list
+  try {
+    shelf = { at: Date.now(), list: readSkills(ROOT) }
+  } catch (e) {
+    shelf.at = Date.now()
+    log(`couldn't read skills: ${e.message}`)
+  }
+  return shelf.list
+}
+
 const clients = new Set()
 const publicJob = ({ context, ...j }) => ({ ...j, takes: j.takes.map(({ brief, lens, refs, ...t }) => t) })
-const snapshot = () => `data: ${JSON.stringify({ project: basename(ROOT), jobs: jobs.map(publicJob) })}\n\n`
+const snapshot = () => `data: ${JSON.stringify({ project: basename(ROOT), jobs: jobs.map(publicJob), plugins: plugins().map(({ id, name, description, folder, tag, errorText }) => ({ id, name, description: text(description, 300), folder, tag, errorText })) })}\n\n`
 let due = null
 function changed() {
   if (due) return
@@ -65,13 +80,15 @@ function save() {
 const running = new Map() // take id, or job id for a builder → child
 const SECRETS = ['Read(.env)', 'Read(.env.*)', 'Read(**/.env)', 'Read(**/.env.*)']
 
-function runAgent({ key, prompt, system, schema, write, onActivity, onFile }) {
+function runAgent({ key, prompt, system, schema, write, dir, onActivity, onFile }) {
   return new Promise((done) => {
     const tools = write ? 'Read,Grep,Glob,Edit,Write' : 'Read,Grep,Glob'
     const args = [
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence', '--strict-mcp-config',
       '--tools', tools, '--permission-mode', write ? 'acceptEdits' : 'dontAsk', '--allowedTools', 'Read,Grep,Glob',
       '--disallowedTools', SECRETS.join(','), '--append-system-prompt', system, '--json-schema', JSON.stringify(schema),
+      // A plugin may come with files of its own to read.
+      ...(dir ? ['--add-dir', dir] : []),
       ...(process.env.KITE_MODEL ? ['--model', process.env.KITE_MODEL] : []),
     ]
     const js = /\.mjs$/.test(AGENT)
@@ -160,6 +177,7 @@ async function draw(job, take) {
     system: DESIGNER,
     prompt: takePrompt({ job, take, others }),
     schema: TAKE_SCHEMA,
+    dir: job.plugin?.dir,
     onActivity: (a) => {
       if (take.status !== 'working' || take.activity === a) return
       take.activity = a
@@ -213,17 +231,18 @@ const now = (file) => (existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, fi
 const same = (a, b) => (a && b ? a.equals(b) : a === b)
 
 let building = null
-async function keep(job, take) {
+/** Builds a take, or, for something a check found, fixes it. */
+async function keep(job, take, ask = '') {
   building = job
   const files = new Set()
   const before = recordTree()
-  job.kept = { takeId: take.id, status: 'writing', activity: 'Finding the code', startedAt: Date.now(), files: [] }
+  job.kept = { takeId: take?.id ?? '', status: 'writing', activity: 'Finding the code', startedAt: Date.now(), files: [] }
   changed()
   const r = await runAgent({
     key: job.id,
     write: true,
-    system: BUILDER,
-    prompt: keepPrompt({ job, take }),
+    system: take ? BUILDER : FIXER,
+    prompt: take ? keepPrompt({ job, take }) : fixPrompt({ job, ask }),
     schema: KEEP_SCHEMA,
     onFile: (f) => files.add(relative(ROOT, f)),
     onActivity: (a) => {
@@ -236,13 +255,13 @@ async function keep(job, take) {
   const list = [...files].filter((f) => !f.startsWith('..') && (!after || !same(fileIn(before, f), fileIn(after, f))))
   const ok = r.out?.done === true && list.length > 0
   job.kept = {
-    takeId: take.id,
+    takeId: take?.id ?? '',
     status: ok ? 'done' : 'failed',
     summary: text(r.out?.summary, 600) || text(r.error, 300) || 'Nothing was changed',
     files: list,
     ...(before && after && list.length ? { before, after } : {}),
   }
-  log(`${job.label}: ${ok ? `kept “${take.title}” in ${list.join(', ')}` : `couldn't keep (${job.kept.summary})`}`)
+  log(`${job.label}: ${ok ? `kept “${take?.title ?? job.found.message}” in ${list.join(', ')}` : `couldn't keep (${job.kept.summary})`}`)
   changed()
 }
 function undo(job) {
@@ -274,9 +293,37 @@ function send(res, status, body, origin) {
   res.end(JSON.stringify(body))
 }
 
+/** The oldest go first, but not one that's being drawn or written, or could still be undone. */
+function trim() {
+  for (let i = jobs.length - 1; i >= 0 && jobs.length > 40; i--) if (!jobs[i].kept && !jobs[i].takes.some((t) => running.has(t.id) || t.status === 'waiting')) jobs.splice(i, 1)
+}
+const CHECKS = new Set(['responsive', 'speed'])
+
 const routes = {
+  /** What a check measured on the page. A new run replaces what the last one left open. */
+  '/found'(b) {
+    if (!CHECKS.has(b.check) || !Array.isArray(b.items)) return 'Needs a check and what it found'
+    const page = text(b.page, 500)
+    jobs = jobs.filter((j) => j.kind !== b.check || j.page !== page || j.kept)
+    for (const f of b.items.slice(0, 8)) {
+      if (!text(f?.message, 1) || !text(f.selector, 1)) continue
+      const found = { rule: text(f.rule, 40), message: text(f.message, 120), detail: text(f.detail, 300), severity: ['error', 'warning'].includes(f.severity) ? f.severity : 'suggestion' }
+      jobs.unshift({ id: randomUUID().slice(0, 8), n: nextN(), kind: b.check, brief: '', label: text(f.label, 120), selector: text(f.selector, 1000), page, at: Date.now(), kept: null, found, context: { path: page, html: text(f.html, 20_000) }, takes: [] })
+    }
+    trim()
+    changed()
+    return {}
+  },
+  /** Measured again once the fix was in. */
+  '/checked'(b, job) {
+    if (!job?.found || job.kept?.status !== 'done') return 'That isn’t there'
+    job.kept.checked = { ok: b.ok === true, text: text(b.text, 200) }
+    changed()
+    return {}
+  },
   '/design'(b) {
-    const list = JOBS[b.kind]
+    const skill = b.kind === 'plugin' ? plugins().find((k) => k.id === b.plugin) : undefined
+    const list = skill ? [[skill.name.slice(0, 60), pluginBrief(skill, readFileSync(skill.path, 'utf8').slice(0, 40_000))]] : Object.hasOwn(JOBS, b.kind) ? JOBS[b.kind] : null
     const c = b.context
     if (!list || !c || !text(c.html, 1) || !text(b.selector, 1)) return 'Needs an element and a job'
     const names = list.map(([n]) => n)
@@ -284,6 +331,7 @@ const routes = {
       id: randomUUID().slice(0, 8),
       n: nextN(),
       kind: b.kind,
+      ...(skill ? { plugin: { id: skill.id, name: skill.name, dir: dirname(skill.path) } } : {}),
       brief: text(b.brief, 4000).trim(),
       spoken: b.spoken === true,
       label: text(b.label, 120),
@@ -295,7 +343,7 @@ const routes = {
       takes: list.map(([n, brief]) => newTake(n, brief, { lens: names.filter((x) => x !== n), refs: cleanRefs(b.refs), spoken: b.spoken === true })),
     }
     jobs.unshift(job)
-    jobs = jobs.slice(0, 30)
+    trim()
     log(`${job.label}: ${names.join(', ')}`)
     start(job, job.takes)
     return { id: job.id }
@@ -334,10 +382,10 @@ const routes = {
   },
   '/keep'(b, job) {
     const take = job?.takes.find((t) => t.id === b.take && t.status === 'ready')
-    if (!take) return 'That take isn’t ready'
+    if (!take && !job?.found) return 'That take isn’t ready'
     if (building) return 'Another design is being written into your code. Wait for it to finish.'
     if (job.kept?.status === 'done') return 'Undo the one you kept first'
-    keep(job, take)
+    keep(job, take, text(b.ask, 2000).trim())
     return {}
   },
   '/undo'(b, job) {

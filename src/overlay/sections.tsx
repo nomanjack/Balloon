@@ -1558,7 +1558,7 @@ export function SkillDetail({ id }: { id: string }) {
       <Row first={!!ext}>
         <div style={{ minWidth: 0 }}>
           Pin colour
-          <Sub>{color ? `${COLOR_NAME[color]} for every pin` : ext ? 'Yellow for every pin' : 'Red, orange or yellow by severity'}</Sub>
+          <Sub>{color ? `${COLOR_NAME[color]} for every pin` : ext && k.mode !== 'flag' ? 'Yellow for every pin' : 'Red, orange or yellow by severity'}</Sub>
         </div>
         <SkillColorPick
           value={color}
@@ -1580,6 +1580,7 @@ export function SkillDetail({ id }: { id: string }) {
         </div>
         <CopyLink text={k.path} label="Copy path" copy={copyText} />
       </Row>}
+      {ext && <ext.Detail k={k} />}
     </Body>
   )
 }

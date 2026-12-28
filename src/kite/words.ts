@@ -1,6 +1,6 @@
 // What was said, worked out without a round trip: which words point at the
 // page, and whether it's a command or a design brief. No DOM here, so it's testable.
-import type { Kind } from './link'
+import type { CheckId, Kind } from './link'
 
 /** Words that mean "look where I'm pointing". */
 const POINT = /^(this|these|here|that|those|there)$/
@@ -81,4 +81,19 @@ export function kindOf(text: string): Kind {
   if (/\b(responsive|every screen|all screens|(work|works|fit|fits|look good|hold up)\b.*\b(phones?|mobile|small screens?))\b/.test(t)) return 'fit'
   if (/\b(clean (this |it |that )?up|clean up|tidy|design system|(in)?consistent)\b/.test(t)) return 'tidy'
   return 'explore'
+}
+
+/** Asking how something is, not for it to change: "check this on a phone", "how fast is this page". */
+export function checkOf(text: string): CheckId | null {
+  const t = text.toLowerCase()
+  if (/\b(how (fast|slow)|why is .*\bslow|(check|test|measure) .*\b(speed|performance|load(ing)? time)|(performance|speed) (stats|check|test))\b/.test(t)) return 'speed'
+  if (/\b(check|test|what breaks|does (this|it|the)( \w+)? (work|fit|hold)|how does .*\blook)\b.*\b(phones?|mobile|tablets?|screens?|screen sizes|widths?|responsive\w*|breakpoints?)\b|\bwhat breaks\b/.test(t)) return 'responsive'
+  return null
+}
+
+/** A plugin asked for by name: "use taste skill on this card". Its dashes are spoken as spaces. */
+export function pluginOf(text: string, plugins: { id: string; name: string }[]): string | null {
+  const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+  const t = plain(text)
+  return [...plugins].sort((a, b) => b.name.length - a.name.length).find((p) => [' use', ' using', ' run', ' with'].some((v) => t.includes(`${v}${plain(p.name)}`) || t.includes(`${v} the${plain(p.name)}`)))?.id ?? null
 }

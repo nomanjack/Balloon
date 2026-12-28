@@ -64,6 +64,10 @@ export function scoped(id: string, css: string): string {
   return `${named.join('\n')}\n@scope ([${TAKE}="${id}"]) {\n${rest}\n}`
 }
 
+/** When the page stopped being only yours: what moves after this may be Kite's doing. */
+let firstTake = Infinity
+export const takesSince = () => firstTake
+
 const originalOf = new WeakMap<Element, HTMLElement>()
 
 function styleFor(doc: Document, key: string): HTMLStyleElement {
@@ -92,6 +96,7 @@ export function show(doc: Document, key: string, original: HTMLElement | null, t
   if (!take || !original) return void doc.getElementById(`kite-${key}`)?.remove()
   const el = toElement(doc, take.html)
   if (!el) return
+  if (doc === document) firstTake = Math.min(firstTake, performance.now())
   el.setAttribute(TAKE, take.id)
   el.setAttribute('data-kite-job', key)
   styleFor(doc, 'base').textContent = `[${HIDDEN}] { display: none !important; }`
@@ -181,7 +186,7 @@ export function nameOf(el: HTMLElement): string {
 
 // ── What a designer needs to know ───────────────────────────────────────────
 
-function markup(el: Element, max: number): string {
+export function markup(el: Element, max: number): string {
   const copy = el.cloneNode(true) as Element
   copy.querySelectorAll('script, style, noscript').forEach((n) => n.remove())
   for (const n of [copy, ...copy.querySelectorAll('*')])

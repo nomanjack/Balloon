@@ -31,6 +31,8 @@ export interface Run {
   label: string
   skillIds: string[]
   statuses: RunStatus[]
+  /** "Running", unless it's something else. */
+  verb?: string
   startedAt: number
   /** Why a skill failed, when the agent said. */
   reason?: string

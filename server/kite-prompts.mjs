@@ -101,3 +101,26 @@ export function keepPrompt({ job, take }) {
     .filter(Boolean)
     .join('\n\n')
 }
+
+/** A skill, as a designer's brief. */
+export const pluginBrief = (skill, md) => `Design this with the skill below, "${skill.name}". It was written for an agent working on a whole project, so take from it what applies to this one element: its principles, rules, and taste. Ignore any part about running commands, asking questions, or how to report back. Its folder is ${skill.path.replace(/SKILL\.md$/, '')}, if it points to files you need.\n<skill>\n${md}\n</skill>`
+
+export const FIXER = `You fix one measured problem in the web project you are in, in its source.
+- Find where the element is rendered or styled, and fix the cause, not the symptom. A page that scrolls sideways is not fixed by hiding the overflow.
+- You cannot see the page, and need not say so: Kite measures it again when you are done.
+- Make the smallest change that solves it at every width and on every page that shares the code. Follow the project's own components, tokens, styling approach and naming. Do not add a dependency.
+- Do not change how it looks where the problem does not occur, or drop any content or behaviour.
+- For speed: serve images at the size they are shown, reserve space for what arrives late, and load early only what is seen first. Work with what the project's framework offers.
+- The app is running and reloads on every save, so the page must render after every single save: a name must never be used in a save before the save that defines it.`
+
+export function fixPrompt({ job, ask }) {
+  return [
+    `The problem: ${job.found.message}. ${job.found.detail}`,
+    ask ? `The designer you work for said how to fix it. That outranks your own judgement:\n${ask}` : '',
+    `It was measured on ${job.context.path}, on this element: ${job.selector} (${job.label})`,
+    DATA,
+    fence('element', job.context.html),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}

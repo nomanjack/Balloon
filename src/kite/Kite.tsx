@@ -9,10 +9,11 @@ import { EmptyBtn, UndoNote } from '../overlay/sections'
 import { Ctx, useOv, type Api, type State } from '../overlay/store'
 import { C, LINK, N, SKILL_HUE, SP, T, TAB, Z } from '../overlay/tokens'
 import { Btn, GroupLabel, I, Row, Seg, Status, Sub, Switch } from '../overlay/ui'
-import { poster, useSession, type Draft, type Job, type Kind } from './link'
+import { poster, useSession, type CheckId, type Draft, type Job, type Kind } from './link'
+import { WIDTHS, checkSpeed, checkWidths, fitTakes, speedStats, stillBreaks, watchSpeed, type Fit, type Found } from './measure'
 import { describe, find, jobAt, mark, markOf, nameOf, pickable, reference, show, wholePage, wider, type Drawn } from './page'
 import { canListen, speak, useVoice, type Heard } from './voice'
-import { command, kindOf } from './words'
+import { checkOf, command, kindOf, pluginOf } from './words'
 
 const START = DEMO ? 'npm run kite' : 'npx -p balloon-help kite'
 // The kinds of design are Balloon's skills.
@@ -22,8 +23,22 @@ const KINDS: { id: Kind; name: string; hint: string; ask: string }[] = [
   { id: 'fit', name: 'Screens', hint: 'One design from phone to desktop', ask: 'What matters most on a phone?' },
   { id: 'tidy', name: 'Clean up', hint: 'Back onto your design system', ask: 'Anything to leave alone?' },
 ]
-const kindBy = (id: string) => KINDS.find((k) => k.id === id)!
-const SKILLS: Skill[] = KINDS.map((k) => ({ id: k.id, name: k.name, description: k.hint, folder: 'Kinds of design', path: '', mode: 'comment' }))
+// Measured on the page, with no agent. What they find has a Fix.
+const CHECKS: { id: CheckId; name: string; hint: string }[] = [
+  { id: 'responsive', name: 'Responsive', hint: `What breaks from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px` },
+  { id: 'speed', name: 'Speed', hint: 'What’s slow, moves or weighs too much' },
+]
+const checkBy = (id: string) => CHECKS.find((c) => c.id === id)
+const SKILLS: Skill[] = [
+  ...KINDS.map((k): Skill => ({ id: k.id, name: k.name, description: k.hint, folder: 'Design', path: '', mode: 'comment' })),
+  ...CHECKS.map((k): Skill => ({ id: k.id, name: k.name, description: k.hint, folder: 'Check', path: '', mode: 'flag' })),
+]
+/** Every other skill on this machine designs too, under this. */
+const PLUGIN = 'plugin:'
+/** What a kind of design, or a plugin, says on its card before anything is drawn. */
+const kindBy = (id: string, plugins: { id: string; name: string }[] = []) =>
+  KINDS.find((k) => k.id === id) ?? { id, name: plugins.find((p) => PLUGIN + p.id === id)?.name ?? 'Plugin', hint: 'One take, drawn with this plugin', ask: 'What should be better?' }
+const nameOfJob = (j: Job) => j.plugin?.name ?? checkBy(j.kind)?.name ?? kindBy(j.kind).name
 const DRAFT = 'draft'
 const SPEAKS = typeof window !== 'undefined' && canListen()
 
@@ -59,8 +74,8 @@ function useEngine(base: string) {
   const post = useMemo(() => poster(base), [base])
   const [picking, setPicking] = useState(false)
   /** Pointed at, waiting for its words. */
-  const [draft, setDraft] = useState<{ el: HTMLElement; kind: Kind } | null>(null)
-  const [kind, setKind] = useState<Kind>(() => store.get('kind', 'explore'))
+  const [draft, setDraft] = useState<{ el: HTMLElement; kind: string } | null>(null)
+  const [kind, setKind] = useState<string>(() => store.get('kind', 'explore'))
   /** The design you're on. Voice talks about this one, panel open or not. */
   const [openId, setOpenId] = useState<string | null>(() => store.get('open', null))
   /** Which take stands on the page, per job. Null is the original; absent, nobody has chosen yet. */
@@ -68,11 +83,23 @@ function useEngine(base: string) {
   const [aloud, setAloud] = useState<boolean>(() => store.get('aloud', true))
   const [error, setError] = useState<string | null>(null)
   const [path, setPath] = useState(window.location.pathname)
+  /** A check that's measuring, and what the last one came to when there's nothing to fix. */
+  const [checking, setChecking] = useState<{ id: CheckId; at: number; step: number } | null>(null)
+  const [verdict, setVerdict] = useState<string | null>(null)
+  /** Whether each take holds at every width. */
+  const [fits, setFits] = useState<Record<string, Fit>>(() => store.get('fits', {}))
 
   useEffect(() => store.set('open', openId), [openId])
   useEffect(() => store.set('shown', shown), [shown])
   useEffect(() => store.set('aloud', aloud), [aloud])
   useEffect(() => store.set('kind', kind), [kind])
+  useEffect(() => store.set('fits', fits), [fits])
+  useEffect(() => watchSpeed(), [])
+  useEffect(() => {
+    if (!verdict) return
+    const t = setTimeout(() => setVerdict(null), 6000)
+    return () => clearTimeout(t)
+  }, [verdict])
   useEffect(() => {
     if (!error) return
     const t = setTimeout(() => setError(null), 5000)
@@ -213,7 +240,7 @@ function useEngine(base: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picking, listening, pick])
   const startPicking = useCallback(
-    (k: Kind) => {
+    (k: string) => {
       if (!session) return setError('Kite isn’t running')
       setKind(k)
       d({ type: 'popup', id: null })
@@ -299,10 +326,10 @@ function useEngine(base: string) {
     const at = Math.max(0, choices.indexOf(shown[job.id] ?? null))
     setShown((s) => ({ ...s, [job.id]: choices[(at + by + choices.length) % choices.length] }))
   }
-  const design = async (el: HTMLElement | null, kind: Kind, brief: string, more: Record<string, unknown> = {}) => {
+  const design = async (el: HTMLElement | null, kind: string, brief: string, more: Record<string, unknown> = {}) => {
     if (!el?.isConnected) return void setError('That element left the page')
     const about: Draft = describe(el)
-    const r = await act('/design', { kind, brief, ...about, ...more })
+    const r = await act('/design', { ...(kind.startsWith(PLUGIN) ? { kind: 'plugin', plugin: kind.slice(PLUGIN.length) } : { kind }), brief, ...about, ...more })
     if (!r.id) return
     setOpenId(r.id)
     return r.id
@@ -311,11 +338,69 @@ function useEngine(base: string) {
     const r = await act('/riff', { job: j.id, take, ask, ...more })
     if (r.id) waitFor.current = r.id
   }
+  // ── Checks ─────────────────────────────────────────────────────────────────
+  const busyFrame = useRef(false)
+  const check = async (id: CheckId) => {
+    if (!session) return setError('Kite isn’t running')
+    if (checking) return
+    if (busyFrame.current) return setError('Still measuring. Try again in a moment')
+    busyFrame.current = true
+    setVerdict(null)
+    setChecking({ id, at: Date.now(), step: 0 })
+    try {
+      const items: Found[] = id === 'speed' ? checkSpeed() : await checkWidths((step) => setChecking((c) => c && { ...c, step }))
+      const r = await act('/found', { check: id, page: window.location.pathname, items })
+      if (r.error) return
+      const line = items.length ? `${items.length} ${items.length === 1 ? 'thing' : 'things'} to fix` : id === 'speed' ? 'Nothing here is slow' : `Holds from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px`
+      if (byVoice.current && aloud) speak(`${line}.`)
+      if (items.length) d({ type: 'open', section: 'findings' })
+      else setVerdict(line)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      busyFrame.current = false
+      setChecking(null)
+    }
+  }
+  // A fix is measured again once it's in: "fixed" should be more than the builder's word.
+  const again = useRef(new Map<string, string>())
+  useEffect(() => {
+    for (const j of jobs) {
+      const st = j.kept?.status ?? ''
+      const was = again.current.get(j.id)
+      again.current.set(j.id, st)
+      if (j.kind !== 'responsive' || st !== 'done' || was !== 'writing') continue
+      void (async () => {
+        // The dev server needs a moment to serve the new code.
+        await new Promise((r) => setTimeout(r, 1500))
+        const still = await stillBreaks(j.found!.rule, j.selector, j.label).catch(() => null)
+        if (still === null) return
+        void act('/checked', { job: j.id, ok: !still, text: still ? `Measured again, and it’s still there. ${still.detail}` : 'Measured again at every width: it’s gone.' })
+      })()
+    }
+  }, [jobs, act])
+  // Every take of the design you're on is tried at every width, once they're all in.
+  const trying = job && !drawing(job).length && job.kept?.status !== 'writing' ? readyIn(job).filter((t) => !fits[t.id]) : []
+  const tryKey = trying.map((t) => t.id).join(' ')
+  useEffect(() => {
+    if (!job || !tryKey || checking || busyFrame.current) return
+    busyFrame.current = true
+    const none = Object.fromEntries(tryKey.split(' ').map((id) => [id, { ok: true, text: '' }]))
+    fitTakes(job.id, job.selector, trying as Drawn[])
+      .then((r) => setFits((f) => ({ ...f, ...none, ...r })))
+      // It can't be framed: say nothing rather than guess.
+      .catch(() => setFits((f) => ({ ...f, ...none })))
+      .finally(() => (busyFrame.current = false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tryKey, checking])
+
   hear.current = (h) => {
     byVoice.current = true
     const ready = job?.takes.filter((t) => t.status === 'ready') ?? []
     const now = job ? (shown[job.id] ?? null) : null
     const c = command(h.text, ready.map((t) => t.name))
+    // Something a check found is fixed, not kept.
+    if (job?.found && !job.kept && /^(please )?(fix|keep) (it|this|that)[.!]?$/i.test(h.text.trim())) return void act('/keep', { job: job.id })
     if (c) {
       if (c.do === 'forget') return
       if (!job) return setError('Nothing is open to do that with')
@@ -327,6 +412,8 @@ function useEngine(base: string) {
       if (c.do === 'keep') return now ? void act('/keep', { job: job.id, take: now }) : setError('Show the take you want first')
       return void act(c.do === 'undo' ? '/undo' : '/stop', { job: job.id })
     }
+    const asked = checkOf(h.text)
+    if (asked) return void check(asked)
     const own = job && elOf(job)
     const inJob = (el: HTMLElement) => !!own && (own.contains(el) || jobAt(el) === job?.id)
     const pointed = h.pointed.filter((p): p is typeof p & { el: HTMLElement } => !!p.el)
@@ -342,7 +429,8 @@ function useEngine(base: string) {
     if (stay) return void riff(job, now, h.text, { refs, spoken: true })
     if (!target) return setError('Point at something while you talk')
     const inTake = jobAt(target)
-    const kind = kindOf(h.text)
+    const plugin = pluginOf(h.text, session?.plugins ?? [])
+    const kind = plugin ? PLUGIN + plugin : kindOf(h.text)
     void design(inTake ? elOf(jobs.find((j) => j.id === inTake)!) : target, kind, h.text, { refs, spoken: true })
   }
 
@@ -389,18 +477,27 @@ function useEngine(base: string) {
     const findings: Finding[] = listening
       ? [...list.filter((f) => f.status === 'dismissed'), ...pointed.map((el, i) => ({ ...base, thread: [], id: `p${i}`, n: i + 1, sourceName: 'Explore', message: nameOf(el), selector: markOf(`p${i}`), label: '' }))]
       : draft
-        ? [...list, { ...base, thread: [], id: DRAFT, n: Math.max(0, ...all.map((j) => j.n)) + 1, sourceName: kindBy(draft.kind).name, message: kindBy(draft.kind).ask, detail: kindBy(draft.kind).hint, selector: markOf(DRAFT), label: nameOf(draft.el) }]
+        ? [...list, { ...base, thread: [], id: DRAFT, n: Math.max(0, ...all.map((j) => j.n)) + 1, sourceName: kindBy(draft.kind, session?.plugins).name, message: kindBy(draft.kind).ask, detail: kindBy(draft.kind).hint, selector: markOf(DRAFT), label: nameOf(draft.el) }]
         : list
     const patch: Partial<State> = {
       findings,
       agent: !!session,
-      skills: SKILLS,
+      skills: [...SKILLS, ...(session?.plugins ?? []).map((p): Skill => ({ ...p, id: PLUGIN + p.id, path: p.folder, folder: 'Plugins', mode: 'comment' }))],
       lastSkillId: kind,
       typingId: jobs.find((j) => drawing(j).some((t) => t.from))?.id ?? null,
-      run: busyJob
+      run: checking
+        ? {
+            id: `check-${checking.at}`,
+            label: checkBy(checking.id)!.name,
+            verb: 'Measuring',
+            startedAt: checking.at,
+            added: 0,
+            ...(checking.id === 'speed' ? { skillIds: ['speed'], statuses: ['running' as const] } : { skillIds: WIDTHS.map((w) => `${w}px`), statuses: WIDTHS.map((_, i) => (i < checking.step ? 'done' : i === checking.step ? 'running' : 'queued') as 'done' | 'running' | 'queued') }),
+          }
+        : busyJob
         ? {
             id: busyJob.id,
-            label: kindBy(busyJob.kind).name,
+            label: nameOfJob(busyJob),
             startedAt: busyJob.at,
             added: 0,
             // A riff is its own run: the takes before it are done.
@@ -414,7 +511,7 @@ function useEngine(base: string) {
     }
     d({ type: 'sync', patch })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, shown, draft, listening, pointed, kind, jobs, busyJob, d])
+  }, [session, shown, draft, listening, pointed, kind, jobs, busyJob, checking, d])
   // The draft goes with its card.
   const opened = useRef(false)
   useEffect(() => {
@@ -430,17 +527,22 @@ function useEngine(base: string) {
   }, [s.undo, act, get])
 
   const jobOf = (id: string) => session?.jobs.find((j) => j.id === id)
-  const start = async (el: HTMLElement | null, k: Kind, brief: string) => {
+  const start = async (el: HTMLElement | null, k: string, brief: string) => {
     byVoice.current = false
     const id = await design(el, k === 'explore' ? kindOf(brief) : k, brief)
     if (id) d({ type: 'popup', id })
     return id
   }
+  const run = (id: string) => {
+    if (!checkBy(id)) return startPicking(id)
+    byVoice.current = false
+    void check(id as CheckId)
+  }
   // Balloon's own buttons, answered by Kite.
   const mine: Partial<Api> = {
     d: (a) => (a.type === 'dismiss' && a.id === DRAFT ? d({ type: 'popup', id: null }) : d(a)),
-    askRun: (id) => startPicking(id as Kind),
-    runSkill: (id) => startPicking(id as Kind),
+    askRun: (id) => run(id),
+    runSkill: (id) => run(id),
     stopRun: () => void (busyJob && act('/stop', { job: busyJob.id })),
     fix: (id) => {
       if (id === DRAFT) return void (draft && start(draft.el, draft.kind, ''))
@@ -448,6 +550,7 @@ function useEngine(base: string) {
       if (!j) return
       byVoice.current = false
       if (j.kept?.status === 'done') return void act('/undo', { job: id })
+      if (j.found) return void act('/keep', { job: id })
       if (!readyIn(j).length) return void j.takes.forEach((t) => t.status === 'failed' && act('/retry', { job: id, take: t.id }))
       const take = shown[id]
       if (take) void act('/keep', { job: id, take })
@@ -457,11 +560,12 @@ function useEngine(base: string) {
       const j = jobOf(id)
       if (!j) return
       byVoice.current = false
+      if (j.found) return void act('/keep', { job: id, ask: text })
       const from = readyIn(j).find((t) => t.id === shown[id]) ?? readyIn(j)[0]
       if (from) return void riff(j, from.id, text)
       // Nothing drawn yet, so nothing to lose: it starts over with the new words.
       const el = elOf(j)
-      void start(el, j.kind, text).then((ok) => {
+      void start(el, j.plugin ? PLUGIN + j.plugin.id : j.kind, text).then((ok) => {
         if (ok) void act('/remove', { job: id })
       })
     },
@@ -469,7 +573,12 @@ function useEngine(base: string) {
 
   return {
     api: { ...api, ...mine } as Api,
-    session, tried, jobs, job, jobOf, picking, over, listening, voice, pointed, shown, error, aloud,
+    session, tried, jobs, job, jobOf, picking, over, listening, voice, pointed, shown, error, aloud, checking, verdict, fits,
+    /** The take gets a riff that makes it hold. */
+    mend: (j: Job, take: string) => {
+      byVoice.current = false
+      void riff(j, take, `Make it hold from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px wide. ${fits[take]?.text}. Nothing cut off, no sideways scrolling, and keep how it looks on a wide screen.`)
+    },
     now: job ? (shown[job.id] ?? null) : null,
     setAloud, setPicking, setError, talk, act,
     choose: (id: string, take: string | null) => setShown((s) => ({ ...s, [id]: take })),
@@ -481,6 +590,16 @@ const useKite = () => useContext(KiteCtx)!
 
 /** A design, the way Balloon keeps a finding. */
 function asFinding(j: Job, now?: string | null): Finding {
+  if (j.found) {
+    const k = j.kept
+    return {
+      id: j.id, n: j.n, severity: j.found.severity, source: j.kind, sourceName: nameOfJob(j), rule: j.found.rule, message: j.found.message, detail: j.found.detail,
+      selector: markOf(j.id), label: j.label, route: j.page, createdAt: j.at, thread: [],
+      status: k?.status === 'done' ? 'fixed' : k?.status === 'writing' ? 'fixing' : 'open',
+      fixNote: k?.status === 'done' ? [k.checked?.text, k.summary, k.files.join(', ')].filter(Boolean).join(' ') : undefined,
+      fixError: k?.status === 'failed' ? k.summary : undefined,
+    }
+  }
   const take = j.takes.find((t) => t.id === now && t.status === 'ready')
   const ready = readyIn(j)
   const busy = drawing(j)
@@ -501,10 +620,10 @@ function asFinding(j: Job, now?: string | null): Finding {
     n: j.n,
     severity: 'suggestion',
     source: j.kind,
-    sourceName: kindBy(j.kind).name,
+    sourceName: nameOfJob(j),
     rule: j.id,
     message: shownTake?.title ?? (ready.length ? 'The original' : busy.length ? `Drawing ${busy.length === 1 ? 'a take' : `${busy.length} takes`}` : 'Nothing drawn'),
-    detail: shownTake ? (shownTake.from ? shownTake.name : `${shownTake.name} · ${shownTake.why}`) : ready.length ? `${ready.length} ${ready.length === 1 ? 'take' : 'takes'} to look at` : busy.length ? undefined : failed?.error,
+    detail: shownTake ? (shownTake.from ? shownTake.name : j.plugin ? shownTake.why : `${shownTake.name} · ${shownTake.why}`) : ready.length ? `${ready.length} ${ready.length === 1 ? 'take' : 'takes'} to look at` : busy.length ? undefined : failed?.error,
     selector: markOf(j.id),
     label: j.label,
     route: j.page,
@@ -567,7 +686,8 @@ function useSays(): Says {
       const j = k.jobOf(f.id)
       if (!j) return { label: 'Keep', disabled: true }
       if (j.kept?.status === 'done') return { label: j.kept.before ? 'Undo' : 'Kept', disabled: !j.kept.before }
-      if (j.kept?.status === 'writing') return { label: 'Writing…', disabled: true }
+      if (j.kept?.status === 'writing') return { label: j.found ? 'Fixing…' : 'Writing…', disabled: true }
+      if (j.found) return { label: f.fixError ? 'Try again' : 'Fix', placeholder: 'Or say how to fix it…' }
       if (readyIn(j).length) return { label: f.fixError ? 'Try again' : 'Keep', disabled: !k.shown[f.id], placeholder: 'Say what to change…' }
       return drawing(j).length ? { label: 'Drawing…', disabled: true, placeholder: 'Not it? Say it again…' } : { label: 'Try again', placeholder: 'Or say it another way…' }
     },
@@ -588,6 +708,8 @@ function useNotch(k: Engine): Pick<Says, 'message' | 'act'> {
   if (k.picking) return { message: { id: 'picking', dot: N.text, text: k.over ? short(nameOf(k.over)) : 'Point at what to design', action: button('Cancel') }, act: () => k.setPicking(false) }
   if (k.error) return { message: { id: 'error', dot: C.orange, text: short(k.error, 46) } }
   if (k.tried && !k.session) return { message: { id: 'off', dot: C.orange, text: 'Kite isn’t running' } }
+  if (k.checking && s.run) return { message: null }
+  if (k.verdict) return { message: { id: 'verdict', dot: C.green, text: k.verdict } }
   if (s.undo) return { message: { ...messageFor({ ...s, run: null })!, text: 'Design dismissed' } }
   if (job?.kept?.status === 'writing') return { message: { id: 'writing', dot: N.text, breathe: true, text: `Writing it into your code · ${since(job.kept.startedAt)}` } }
   if (job?.kept?.status === 'done') return { message: { id: 'kept', dot: C.green, text: 'It’s in your code', ...(job.kept.before ? { action: button('Undo') } : {}) }, act: () => void k.act('/undo', { job: job.id }) }
@@ -618,14 +740,28 @@ function Card({ f }: { f: Finding }) {
   const j = k.jobOf(f.id)
   const busy = j ? drawing(j) : []
   useElapsed(busy.length > 0)
-  if (!j || j.kept?.status === 'done') return null
+  if (!j || j.found || j.kept?.status === 'done') return null
   const ready = readyIn(j)
+  const fit = k.fits[k.shown[j.id] ?? '']
   const failed = ready.length ? j.takes.filter((t) => t.status === 'failed' && !t.from) : []
   return (
     <>
       {ready.length > 0 && (
         <div style={{ display: 'flex', marginTop: SP.part, overflowX: 'auto' }}>
           <Seg label="Take" value={k.shown[j.id] ?? ''} onChange={(v) => k.choose(j.id, v || null)} options={[['', 'Original'], ...ready.map((t, i): [string, string] => [t.id, String(i + 1)])]} />
+        </div>
+      )}
+      {fit?.text && (
+        <div style={{ ...T.meta, ...TAB, color: fit.ok ? C.text3 : C.text2, marginTop: SP.part }}>
+          {fit.ok ? fit.text : <Status color={C.orange} ink={C.text2}>{fit.text}</Status>}
+          {!fit.ok && !busy.length && (
+            <>
+              {' '}·{' '}
+              <button style={{ ...T.meta, ...LINK }} onClick={() => k.mend(j, k.shown[j.id]!)}>
+                Make it fit
+              </button>
+            </>
+          )}
         </div>
       )}
       {(busy.length > 0 || failed.length > 0) && (
@@ -660,6 +796,30 @@ function Footer() {
           <Mic size={13} trigger="none" /> Talk
         </Btn>
       )}
+    </>
+  )
+}
+
+/** Speed's page: how this load went, in numbers. */
+function Detail({ k }: { k: Skill }) {
+  const [stats, setStats] = useState(speedStats)
+  useEffect(() => {
+    const t = setInterval(() => setStats(speedStats()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  if (k.id !== 'speed') return null
+  return (
+    <>
+      <GroupLabel>This page, in development</GroupLabel>
+      {stats.map((x, i) => (
+        <Row key={x.name} first={i === 0}>
+          <div>
+            {x.name}
+            <Sub>{x.goal}</Sub>
+          </div>
+          <span style={{ ...TAB, whiteSpace: 'nowrap', color: C.text2 }}>{x.over ? <Status color={C.orange}>{x.value}</Status> : x.value}</span>
+        </Row>
+      ))}
     </>
   )
 }
@@ -707,19 +867,22 @@ export function makeKite(base: string): Extension {
     groups: (list) => {
       const of = (st: Finding['status']) => list.filter((f) => f.status === st).sort((a, b) => b.n - a.n)
       return [
-        { label: 'Ready to look at', items: of('open') },
+        { label: 'Ready to look at', items: of('open').filter((f) => !checkBy(f.source)) },
+        // The worst comes first, and has the lowest number.
+        { label: 'To fix', items: of('open').filter((f) => checkBy(f.source)).reverse() },
         { label: 'In progress', items: of('fixing') },
         { label: 'In your code', items: of('fixed') },
       ]
     },
     Card,
     Footer,
+    Detail,
     Settings,
     setup: { title: 'Start Kite', command: START },
     useSays,
     shortcuts: [
       { name: 'Anywhere', keys: [['Hold to talk, or tap to keep listening', '⌥K'], ['Point and type', '⌥R'], ['Hide or show Kite', '⌥H'], ['Stop listening or pointing', 'Esc']] },
-      { name: 'Say', keys: [['Flip through takes', '“next”'], ['Go to one', '“show me the second”'], ['Write it into your code', '“keep it”'], ['Take it back out', '“undo that”']] },
+      { name: 'Say', keys: [['Flip through takes', '“next”'], ['Go to one', '“show me the second”'], ['Write it into your code', '“keep it”'], ['Take it back out', '“undo that”'], ['Measure the page', '“what breaks on a phone”']] },
       { name: 'Panel', keys: [['Skills', '1'], ['Designs', '2'], ['Settings', ','], ['Flip through an open design’s takes', '← →'], ['Undo a dismiss', '⌘Z'], ['Wider selection while pointing', '↑'], ['Close panel or card', 'Esc']] },
     ],
   }

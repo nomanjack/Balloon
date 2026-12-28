@@ -45,6 +45,7 @@
     "dist",
     "server/balloon-server.mjs",
     "server/registry.mjs",
+    "server/skills.mjs",
     "server/kite-server.mjs",
     "server/kite-prompts.mjs"
   ],

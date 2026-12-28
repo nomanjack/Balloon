@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -102,4 +102,37 @@ test('takes survive a restart', async () => {
   await new Promise((r) => child.on('close', r))
   await boot()
   assert.equal((await state()).jobs.length, n)
+})
+
+test('a check’s findings: listed, fixed straight in the code, undone, and replaced by the next run', async () => {
+  const item = { rule: 'wide', severity: 'error', message: 'Wider than the screen', detail: 'At 390px', selector: '#t', label: 'Table', html: '<table></table>' }
+  const mine = async () => (await state()).jobs.filter((j) => j.kind === 'responsive')
+  assert.equal((await post('/found', { check: 'nope', items: [] })).status, 400)
+  assert.equal((await post('/found', { check: 'responsive', page: '/', items: [item, { message: 'no selector' }] })).status, 200)
+  const [a] = await mine()
+  assert.equal((await mine()).length, 1)
+  assert.equal(a.found.message, item.message)
+  assert.equal((await post('/keep', { job: a.id, ask: 'let it scroll' })).status, 200)
+  assert.equal((await until(a.id, (j) => j.kept?.status !== 'writing')).kept.status, 'done')
+  await post('/checked', { job: a.id, ok: true, text: 'gone' })
+  assert.deepEqual((await until(a.id, (j) => j.kept.checked)).kept.checked, { ok: true, text: 'gone' })
+  assert.equal((await post('/undo', { job: a.id })).status, 200)
+  await post('/found', { check: 'responsive', page: '/', items: [] })
+  assert.equal((await mine()).length, 0)
+})
+
+test('a plugin is a skill from this machine’s own list, never a path from the page', async () => {
+  mkdirSync(join(dir, '.claude/skills/calm'), { recursive: true })
+  writeFileSync(join(dir, '.claude/skills/calm/SKILL.md'), '---\nname: calm\ndescription: Calmer pages\n---\nUse less.\n')
+  let p
+  for (let i = 0; i < 60 && !p; i++) {
+    p = (await state()).plugins.find((k) => k.name === 'calm')
+    if (!p) await new Promise((r) => setTimeout(r, 250))
+  }
+  assert.equal(p.description, 'Calmer pages')
+  assert.equal(p.path, undefined)
+  const send = (plugin) => post('/design', { kind: 'plugin', plugin, brief: '', selector: '#a', label: 'A', context: { path: '/', html: '<div></div>' } })
+  assert.equal((await send('../../etc/passwd')).status, 400)
+  const j = await until((await send(p.id)).id, settled)
+  assert.deepEqual([j.plugin.name, j.takes.length, j.takes[0].status], ['calm', 1, 'ready'])
 })

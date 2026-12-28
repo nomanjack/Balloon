@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { command, kindOf, pointers } from '../src/kite/words.ts'
+import { checkOf, command, kindOf, pluginOf, pointers } from '../src/kite/words.ts'
 
 const said = (t) => pointers(t).map((p) => `${p.word}:${p.role}`)
 
@@ -31,4 +31,17 @@ test('the job is in the words', () => {
   assert.equal(kindOf('give me the empty and error states'), 'states')
   assert.equal(kindOf('make it work on a phone'), 'fit')
   assert.equal(kindOf('clean this up'), 'tidy')
+})
+
+test('asking to measure the page is not asking to change it', () => {
+  for (const t of ['What breaks on a phone?', 'check this on mobile', 'does this page work on small screens']) assert.equal(checkOf(t), 'responsive', t)
+  for (const t of ['how fast is this page', 'check the performance', 'performance stats']) assert.equal(checkOf(t), 'speed', t)
+  for (const t of ['make this work on a phone', 'make this table calmer', 'show the speed of delivery first', 'add a loading state']) assert.equal(checkOf(t), null, t)
+})
+
+test('a plugin is asked for by name, its dashes spoken as spaces', () => {
+  const all = [{ id: 'a', name: 'calm-tables' }, { id: 'b', name: 'calm' }]
+  assert.equal(pluginOf('Use calm tables on this', all), 'a')
+  assert.equal(pluginOf('redo this with the calm skill', all), 'b')
+  assert.equal(pluginOf('make this calm', all), null)
 })

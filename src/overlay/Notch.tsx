@@ -154,7 +154,7 @@ export function Notch() {
   const msg = mode === 'message' ? (said ? said.message : messageFor(s)) : null
   // Messages cross-fade into each other like modes do.
   const layerKey = msg ? `m:${msg.id}` : mode
-  const width = said && msg ? fit(messageWidth(msg)) : widthFor(s, mode, ext?.words.running)
+  const width = said && msg ? fit(messageWidth(msg)) : widthFor(s, mode, s.run?.verb ?? ext?.words.running)
   const { errors, warnings, suggestions } = useOpenCounts()
   const isOpen = mode === 'open'
   // Hover, or keyboard focus, brightens the handle.
@@ -410,8 +410,9 @@ function MessageView({ m, onAction }: { m: Message; onAction: () => void }) {
 }
 
 function Running({ onStop }: { onStop: () => void }) {
-  const verb = useExt()?.words.running ?? 'Running'
+  const own = useExt()?.words.running
   const { s } = useOv()
+  const verb = s.run?.verb ?? own ?? 'Running'
   const run = s.run!
   const total = run.statuses.length
   const done = run.statuses.filter((x) => x === 'done' || x === 'failed').length

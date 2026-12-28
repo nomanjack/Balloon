@@ -1,6 +1,6 @@
 import { createContext, useContext, type FC, type ReactNode } from 'react'
 import type { SceneId } from './Illustration'
-import type { Finding } from './model'
+import type { Finding, Skill } from './model'
 import type { Message } from './Notch'
 import type { Alert } from './sections'
 import type { Settings } from './store'
@@ -23,6 +23,8 @@ export interface Extension {
   /** Under what a card says, above its thread. */
   Card: FC<{ f: Finding }>
   Footer: FC
+  /** At the end of a skill's page. */
+  Detail: FC<{ k: Skill }>
   /** The rows that stand where Balloon has your agent's. */
   Settings: FC
   setup: { title: string; command: string }
