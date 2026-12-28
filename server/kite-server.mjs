@@ -340,7 +340,7 @@ const routes = {
       at: Date.now(),
       kept: null,
       context: { path: text(c.path, 500), width: Number(c.width) || 0, viewport: Number(c.viewport) || 0, html: text(c.html, 60_000), around: text(c.around, 6000), rules: text(c.rules, 60_000), vocabulary: text(c.vocabulary, 8000) },
-      takes: list.map(([n, brief]) => newTake(n, brief, { lens: names.filter((x) => x !== n), refs: cleanRefs(b.refs), spoken: b.spoken === true })),
+      takes: list.map(([n, brief]) => newTake(n, brief, { lens: names.filter((x) => x !== n), refs: cleanRefs(b.refs), spoken: b.spoken === true, seenAt: Number(b.seenAt) || undefined })),
     }
     jobs.unshift(job)
     trim()

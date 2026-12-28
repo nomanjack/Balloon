@@ -3,7 +3,7 @@
 // something than be wrong. Nothing leaves the machine.
 import { isOverlayNode, selectorFor } from '../overlay/dom'
 import { EASE_OUT, M, MONO, NOTCH_H, SLOW, Z, reduced } from '../overlay/tokens'
-import { find, markup, nameOf, show, takesSince, type Drawn } from './page'
+import { find, markup, nameOf, setStage, show, takesSince, type Drawn } from './page'
 
 export interface Found {
   rule: string
@@ -43,7 +43,7 @@ async function settled(doc: Document, quiet = 350, most = 4000) {
 
 /** How tall a screen this wide usually is. */
 const tall = (w: number) => (w <= 430 ? 844 : w <= 1024 ? 1180 : 4000)
-/** Under the notch and panel, over the page and its pins. */
+/** The air around it. */
 const EDGE = 24
 const SEE = 'data-kite-see'
 
@@ -58,6 +58,7 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
   let width = seen?.width ?? WIDTHS[0]
   let aside = 0
   let closed = false
+  let pointing = false
   const box = document.createElement('div')
   box.setAttribute('data-overlay', 'frame')
   // The paper your page is on. It fills the stage and is clipped to the page's
@@ -66,7 +67,7 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
   const paper = document.createElement('div')
   const edge = document.createElement('div')
   if (seen) {
-    box.style.cssText = `all:initial;position:fixed;inset:0;z-index:${Z};background:${MONO[400]};display:block`
+    box.style.cssText = `all:initial;position:fixed;inset:0;z-index:${Z - 2};background:${MONO[400]};display:block`
     paper.style.cssText = 'all:initial;position:absolute;inset:0;display:block;background:#fff'
     el.style.cssText = 'all:initial;position:absolute;left:0;top:0;display:block;background:#fff;transform-origin:0 0;opacity:0'
     edge.setAttribute('data-kite-edge', '')
@@ -137,7 +138,7 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
       if (u.pointerId !== finger) return
       finger = null
       edge.onpointermove = null
-      el.style.pointerEvents = ''
+      el.style.pointerEvents = pointing ? 'none' : ''
       width = Math.round(Math.min(most, Math.max(240, width)))
       place(true)
       seen?.onDrag(width, true)
@@ -147,7 +148,17 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
     box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.pageInMs * SLOW, easing: EASE_OUT })
     if (!reduced()) paper.animate([{ scale: 0.97 }, { scale: 1 }], { duration: M.pageInMs * SLOW, easing: EASE_OUT })
   }
-  // Kite's keys work from inside it too.
+  // The page behind stays put. While you point, the wheel scrolls the one in front.
+  box.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault()
+      const by = (e.deltaMode ? 16 : 1) / now.k
+      if (pointing) el.contentWindow?.scrollBy({ left: e.deltaX * by, top: e.deltaY * by, behavior: 'instant' })
+    },
+    { passive: false },
+  )
+  // Kite's keys work from inside it too, and a press there closes an open card like one on the page does.
   const pass = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' && e.key !== 'Alt' && !(e.altKey && /^Key[KRH]$/.test(e.code)) && e.code !== 'KeyK') return
     if (e.key === 'Escape' || e.altKey) e.preventDefault()
@@ -157,6 +168,7 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
     if (!seen) return
     el.contentWindow?.addEventListener('keydown', pass, true)
     el.contentWindow?.addEventListener('keyup', pass, true)
+    el.contentWindow?.addEventListener('mousedown', () => box.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), true)
   })
   el.src = window.location.href
   document.body.append(box)
@@ -164,6 +176,7 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
   const close = (now = false) => {
     if (closed) return
     closed = true
+    if (seen) setStage(null)
     window.removeEventListener('resize', resized)
     if (!seen || now) return box.remove()
     // Your own page takes clicks again at once, not when this has faded.
@@ -184,6 +197,7 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
     await settled(doc)
     // Not a white sheet that turns into a page: it comes up once it's there.
     if (seen) {
+      if (!closed) setStage(el)
       el.style.opacity = '1'
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.pageInMs * SLOW, easing: EASE_OUT })
     }
@@ -210,6 +224,15 @@ export async function openFrame(seen?: { width?: number; onDrag: (w: number, let
         if (aside === panel) return
         aside = panel
         if (finger === null) place(true)
+      },
+      /** Pointing: your clicks and keys are Kite's, not the page's. */
+      point(on: boolean) {
+        pointing = on
+        if (finger === null) el.style.pointerEvents = on ? 'none' : ''
+        if (on && document.activeElement === el) {
+          el.blur()
+          window.focus()
+        }
       },
       close,
     }

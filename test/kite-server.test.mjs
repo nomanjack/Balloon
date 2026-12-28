@@ -136,3 +136,11 @@ test('a plugin is a skill from this machine’s own list, never a path from the 
   const j = await until((await send(p.id)).id, settled)
   assert.deepEqual([j.plugin.name, j.takes.length, j.takes[0].status], ['calm', 1, 'ready'])
 })
+
+test('a design asked for on a phone is drawn for the phone', async () => {
+  const { takePrompt } = await import('../server/kite-prompts.mjs')
+  const { id } = await post('/design', { kind: 'tidy', brief: 'bigger', seenAt: 390, selector: '#a', label: 'A', context: { path: '/', html: '<div id="a">x</div>', width: 326, viewport: 390 } })
+  const job = await until(id, settled)
+  assert.equal(job.takes[0].seenAt, 390)
+  assert.match(takePrompt({ job: { ...job, context: { html: 'x' } }, take: job.takes[0] }), /at 390px wide/)
+})

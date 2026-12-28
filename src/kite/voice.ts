@@ -1,6 +1,6 @@
 // Listening and answering, with the browser's own speech.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { pickable } from './page'
+import { at, resting } from './page'
 import { pointers, type Said } from './words'
 
 interface Alternative { transcript: string }
@@ -111,18 +111,26 @@ export function useVoice({ onHeard, onError }: { onHeard: (h: Heard) => void; on
       rec.continuous = true
       rec.interimResults = true
       if (local) rec.processLocally = true
-      const move = (e: PointerEvent) => see(e.clientX, e.clientY, e.composedPath())
+      const move = (e: MouseEvent) => see(e.clientX, e.clientY, e.composedPath())
       const see = (x: number, y: number, path: EventTarget[]) => {
         const l = live.current
         if (!l) return
         const ours = path.some((n) => n instanceof HTMLElement && n.dataset.overlay === 'host')
-        const el = ours ? null : pickable(document.elementFromPoint(x, y))
+        const el = ours ? null : at(x, y)
         if (l.trail.at(-1)?.el !== el) l.trail.push({ t: performance.now(), el })
       }
+      // Scrolling moves the page under a still pointer: look again once it has.
+      const scrolled = (e: WheelEvent) => {
+        const path = e.composedPath()
+        requestAnimationFrame(() => see(e.clientX, e.clientY, path))
+      }
       window.addEventListener('pointermove', move, true)
+      window.addEventListener('wheel', scrolled, { capture: true, passive: true })
       // Where the pointer already rests: it may not move at all.
-      const resting = [...document.querySelectorAll(':hover')].at(-1) ?? null
-      const l = (live.current = { rec, text: '', before: '', trail: [{ t: performance.now(), el: pickable(resting) }], at: [] as (HTMLElement | null)[], pinned: [] as HTMLElement[], held, sending: false, quiet: 0, off: () => window.removeEventListener('pointermove', move, true) })
+      const l = (live.current = { rec, text: '', before: '', trail: [{ t: performance.now(), el: resting() }], at: [] as (HTMLElement | null)[], pinned: [] as HTMLElement[], held, sending: false, quiet: 0, off: () => {
+        window.removeEventListener('pointermove', move, true)
+        window.removeEventListener('wheel', scrolled, true)
+      } })
       const settle = (ms: number) => {
         clearTimeout(l.quiet)
         if (!l.held && !l.sending) l.quiet = window.setTimeout(() => (l.text.trim() ? finish() : end(false)), ms)

@@ -11,7 +11,7 @@ import { C, LINK, N, PANEL_W, SKILL_HUE, SP, T, TAB, Z } from '../overlay/tokens
 import { Btn, GroupLabel, I, Row, Seg, Settle, Status, Sub, Switch } from '../overlay/ui'
 import { poster, useSession, type CheckId, type Draft, type Job, type Kind } from './link'
 import { WIDTHS, checkSpeed, checkWidths, fitTakes, live, openFrame, speedStats, stillBreaks, watchSpeed, type Fit, type Found, type Frame } from './measure'
-import { describe, find, jobAt, mark, markOf, nameOf, pickable, reference, show, wholePage, wider, type Drawn } from './page'
+import { alive, at as pointAt, boxOf, describe, find, framed, jobAt, keepSpot, mark, markOf, nameOf, reference, show, spot, wholePage, wider, type Drawn } from './page'
 import { canListen, speak, useVoice, type Heard } from './voice'
 import { checkOf, command, kindOf, pluginOf, viewOf } from './words'
 
@@ -134,6 +134,14 @@ function useEngine(base: string) {
     }
   }, [jobs, shown, openId])
 
+  // Your real page, live, in front of the one you're on: use it, drag its edge.
+  const frame = useRef<Frame | null>(null)
+  const opening = useRef<Promise<Frame> | null>(null)
+  const counted = useRef(0)
+  /** The width it's at, and what breaks there. Null: your page as it is. */
+  const [view, setView] = useState<{ width: number; n: number; text: string } | null>(null)
+  const viewing = !!view
+
   const els = useRef(new Map<string, HTMLElement>())
   const elOf = useCallback((j: Job) => {
     const had = els.current.get(j.id)
@@ -141,6 +149,18 @@ function useEngine(base: string) {
     const el = find(document, j.selector)
     if (el) els.current.set(j.id, el)
     else els.current.delete(j.id)
+    return el
+  }, [])
+  /** The same, on the page that's in front of you. */
+  const inView = useRef(new Map<string, HTMLElement>())
+  const inFront = useCallback((j: Job) => {
+    const doc = frame.current?.doc
+    if (!doc) return null
+    const had = inView.current.get(j.id)
+    if (had && alive(had) && had.ownerDocument === doc) return had
+    const el = find(doc, j.selector)
+    if (el) inView.current.set(j.id, el)
+    else inView.current.delete(j.id)
     return el
   }, [])
   const placed = useRef(new Set<string>())
@@ -174,13 +194,14 @@ function useEngine(base: string) {
         placed.current.add(j.id)
       }
       byKey.current = false
-      for (const j of jobs) mark(j.id, elOf(j))
+      // With another width in front, the balloons are on that one.
+      if (!viewing) for (const j of jobs) mark(j.id, elOf(j))
     }
     sync()
     // The app may redraw the element, or move to another page, at any time.
     const t = setInterval(sync, 400)
     return () => clearInterval(t)
-  }, [jobs, shown, elOf, openId])
+  }, [jobs, shown, elOf, openId, viewing])
   // Leaving (hot reload, unmount): the app gets its own elements back.
   useEffect(
     () => () =>
@@ -218,15 +239,19 @@ function useEngine(base: string) {
   }, [openJob, d])
   useEffect(() => {
     if (!picking && !listening) return
-    const ours = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.overlay === 'host')
-    const move = (e: PointerEvent) => setOver(ours(e) ? null : pickable(document.elementFromPoint(e.clientX, e.clientY)))
+    const ours = (e: Event) => e.composedPath().some((n) => n instanceof HTMLElement && (n.dataset.overlay === 'host' || n.hasAttribute('data-kite-edge')))
+    const move = (e: MouseEvent) => setOver(ours(e) ? null : pointAt(e.clientX, e.clientY))
+    const scrolled = (e: WheelEvent) => {
+      const own = ours(e)
+      requestAnimationFrame(() => setOver(own ? null : pointAt(e.clientX, e.clientY)))
+    }
     const hold = (e: Event) => {
       if (ours(e)) return
       e.preventDefault()
       e.stopPropagation()
       if (e.type !== 'click') return
       const p = e as MouseEvent
-      const el = overRef.current ?? pickable(document.elementFromPoint(p.clientX, p.clientY))
+      const el = overRef.current ?? pointAt(p.clientX, p.clientY)
       if (el) pick(el)
     }
     const key = (e: KeyboardEvent) => {
@@ -240,15 +265,22 @@ function useEngine(base: string) {
     }
     const o = { capture: true } as const
     window.addEventListener('pointermove', move, o)
+    window.addEventListener('wheel', scrolled, { capture: true, passive: true })
     for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) window.addEventListener(t, hold, o)
     window.addEventListener('keydown', key, o)
     return () => {
       window.removeEventListener('pointermove', move, o)
+      window.removeEventListener('wheel', scrolled, o)
       for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) window.removeEventListener(t, hold, o)
       window.removeEventListener('keydown', key, o)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picking, listening, pick])
+  // Pointing at the page in the frame: it holds still, and what you do is Kite's.
+  const pointing = picking || listening
+  const pointingRef = useRef(pointing)
+  pointingRef.current = pointing
+  useEffect(() => frame.current?.point(pointing), [pointing])
   const startPicking = useCallback(
     (k: string) => {
       if (!session) return setError('Kite isn’t running')
@@ -354,9 +386,11 @@ function useEngine(base: string) {
     setShown((s) => ({ ...s, [job.id]: choices[(at + by + choices.length) % choices.length] }))
   }
   const design = async (el: HTMLElement | null, kind: string, brief: string, more: Record<string, unknown> = {}) => {
-    if (!el?.isConnected) return void setError('That element left the page')
+    if (!el || !alive(el)) return void setError('That element left the page')
     const about: Draft = describe(el)
-    const r = await act('/design', { ...(kind.startsWith(PLUGIN) ? { kind: 'plugin', plugin: kind.slice(PLUGIN.length) } : { kind }), brief, ...about, ...more })
+    // Pointed at on a phone, it's designed for the phone first.
+    const seenAt = framed(el) ? frame.current?.width : undefined
+    const r = await act('/design', { ...(kind.startsWith(PLUGIN) ? { kind: 'plugin', plugin: kind.slice(PLUGIN.length) } : { kind }), brief, ...about, seenAt, ...more })
     if (!r.id) return
     setOpenId(r.id)
     return r.id
@@ -366,12 +400,6 @@ function useEngine(base: string) {
     if (r.id) waitFor.current = r.id
   }
   // ── The page at another width ──────────────────────────────────────────────
-  // Your real page, live, in front of the one you're on: use it, drag its edge.
-  const frame = useRef<Frame | null>(null)
-  const opening = useRef<Promise<Frame> | null>(null)
-  const counted = useRef(0)
-  /** The width it's at, and what breaks there. Null: your page as it is. */
-  const [view, setView] = useState<{ width: number; n: number; text: string } | null>(null)
   const stage = (width?: number) =>
     (opening.current ??= openFrame({
       width,
@@ -383,7 +411,10 @@ function useEngine(base: string) {
         setView((v) => ({ n: 0, text: '', ...v, width }))
       },
     }).then(
-      (f) => (frame.current = f),
+      (f) => {
+        f.point(pointingRef.current)
+        return (frame.current = f)
+      },
       (e) => {
         opening.current = null
         throw e
@@ -393,6 +424,9 @@ function useEngine(base: string) {
     void opening.current?.then((f) => f.close(quick === true), () => {})
     opening.current = frame.current = null
     setView(null)
+    // What you'd pointed at there went with it.
+    setOver((el) => (el && framed(el) ? null : el))
+    setDraft((dr) => (dr && framed(dr.el) ? null : dr))
   }, [])
   const viewAt = async (width: number, selector?: string, quick = false) => {
     if (!width) return unview()
@@ -413,25 +447,32 @@ function useEngine(base: string) {
   }
   useEffect(() => () => unview(true), [unview])
   viewRef.current = { view, viewAt, unview }
-  const viewing = !!view
   // The same takes stand on it, and what breaks is outlined as you go.
   useEffect(() => {
     if (!viewing) return
     const sync = () => {
       const f = frame.current
-      if (!f?.doc?.body) return
+      if (!f?.doc?.body) return jobs.forEach((j) => spot(j.id, null))
       for (const j of jobs) {
         const take = j.kept?.status === 'done' ? undefined : j.takes.find((t) => t.id === shown[j.id] && t.status === 'ready')
         const on = f.doc.querySelector(`[data-kite-job="${j.id}"]`)
-        const el = take && (j.id === openId || !jobs.some((o) => o.id === openId && o.selector === j.selector && shown[o.id])) ? find(f.doc, j.selector) : null
+        const el = take && (j.id === openId || !jobs.some((o) => o.id === openId && o.selector === j.selector && shown[o.id])) ? inFront(j) : null
         if (el || on) show(f.doc, j.id, el, el ? (take as Drawn) : null)
+      }
+      // Its balloons stand on it too.
+      for (const j of jobs) {
+        const el = inFront(j)
+        if (el) mark(j.id, el)
+        else spot(j.id, null)
       }
       const now = live(f)
       setView((v) => (v && (v.width !== f.width || v.n !== now.n || v.text !== now.text) ? { width: f.width, ...now } : v))
     }
+    sync()
     const t = setInterval(sync, 250)
     return () => clearInterval(t)
-  }, [viewing, jobs, shown, openId])
+  }, [viewing, jobs, shown, openId, inFront])
+  useEffect(() => keepSpot(s.popupId), [s.popupId])
   useEffect(() => frame.current?.beside(s.open ? PANEL_W.compact : 0), [s.open, view?.width])
   // A width problem's card, opened while you look: go to where it's worst.
   useEffect(() => {
@@ -530,7 +571,7 @@ function useEngine(base: string) {
     if (at !== null) return void viewAt(at)
     const asked = checkOf(h.text)
     if (asked) return void check(asked)
-    const own = job && elOf(job)
+    const own = job && (inFront(job) ?? elOf(job))
     const inJob = (el: HTMLElement) => !!own && (own.contains(el) || jobAt(el) === job?.id)
     const pointed = h.pointed.filter((p): p is typeof p & { el: HTMLElement } => !!p.el)
     const change = [...h.pinned.map((el) => ({ el, word: 'this' })), ...pointed.filter((p) => p.role === 'change')]
@@ -543,11 +584,12 @@ function useEngine(base: string) {
       .filter((p, i, all) => p.el !== target && !(stay && inJob(p.el)) && all.findIndex((q) => q.el === p.el) === i)
       .map((p) => reference(p.el, p.word))
     if (stay) return void riff(job, now, h.text, { refs, spoken: true, seenAt: view?.width })
-    if (!target) return setError(view ? 'Press Done first, then point' : 'Point at something while you talk')
+    if (!target) return setError('Point at something while you talk')
     const inTake = jobAt(target)
     const plugin = pluginOf(h.text, session?.plugins ?? [])
     const kind = plugin ? PLUGIN + plugin : kindOf(h.text)
-    void design(inTake ? elOf(jobs.find((j) => j.id === inTake)!) : target, kind, h.text, { refs, spoken: true })
+    const its = jobs.find((j) => j.id === inTake)
+    void design(its ? (inFront(its) ?? elOf(its)) : target, kind, h.text, { refs, spoken: true })
   }
 
   // Kite answers out loud only when you spoke to it.
@@ -631,10 +673,14 @@ function useEngine(base: string) {
   // The draft goes with its card.
   const opened = useRef(false)
   useEffect(() => {
-    if (!draft) return void (opened.current = false)
+    if (!draft) {
+      opened.current = false
+      if (s.popupId === DRAFT) d({ type: 'popup', id: null })
+      return
+    }
     if (s.popupId === DRAFT) opened.current = true
     else if (opened.current) setDraft(null)
-  }, [draft, s.popupId])
+  }, [draft, s.popupId, d])
   const undoing = useRef<string | null>(null)
   useEffect(() => {
     const was = undoing.current
@@ -657,6 +703,19 @@ function useEngine(base: string) {
   // Balloon's own buttons, answered by Kite.
   const mine: Partial<Api> = {
     d: (a) => (a.type === 'dismiss' && a.id === DRAFT ? d({ type: 'popup', id: null }) : d(a)),
+    // A row pressed while another width is in front: that page goes to it, not the one behind.
+    scrollToFinding: (id) => {
+      const j = jobs.find((x) => x.id === id)
+      if (!viewing) return api.scrollToFinding(id)
+      const el = j && inFront(j)
+      const on = el && (el.ownerDocument.querySelector<HTMLElement>(`[data-kite-job="${id}"]`) ?? el)
+      const win = on?.ownerDocument.defaultView
+      if (on && win) {
+        const r = on.getBoundingClientRect()
+        if (r.top < 0 || r.top > win.innerHeight * 0.55) win.scrollTo({ top: win.scrollY + r.top - win.innerHeight * 0.22, behavior: 'instant' })
+      }
+      d({ type: 'popup', id })
+    },
     askRun: (id) => run(id),
     runSkill: (id) => run(id),
     stopRun: () => void (busyJob && act('/stop', { job: busyJob.id })),
@@ -680,7 +739,7 @@ function useEngine(base: string) {
       const from = readyIn(j).find((t) => t.id === shown[id]) ?? readyIn(j)[0]
       if (from) return void riff(j, from.id, text, { seenAt: view?.width })
       // Nothing drawn yet, so nothing to lose: it starts over with the new words.
-      const el = elOf(j)
+      const el = inFront(j) ?? elOf(j)
       void start(el, j.plugin ? PLUGIN + j.plugin.id : j.kind, text).then((ok) => {
         if (ok) void act('/remove', { job: id })
       })
@@ -763,7 +822,7 @@ function Outline({ of }: { of: HTMLElement }) {
   useEffect(() => {
     let raf = 0
     const tick = () => {
-      const r = of.getBoundingClientRect()
+      const r = boxOf(of)
       if (ref.current) Object.assign(ref.current.style, { opacity: r.width ? '1' : '0', transform: `translate(${r.left - 2}px, ${r.top - 2}px)`, width: `${r.width + 4}px`, height: `${r.height + 4}px` })
       raf = requestAnimationFrame(tick)
     }
