@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const here = (f) => fileURLToPath(new URL(f, import.meta.url))
+const PORT = 4900 + (process.pid % 90)
+const base = `http://127.0.0.1:${PORT}`
+const origin = 'http://localhost:3000'
+const dir = mkdtempSync(join(tmpdir(), 'kite-test-'))
+const git = (...a) => execFileSync('git', a, { cwd: dir }).toString().trim()
+let child
+
+function boot() {
+  child = spawn(process.execPath, [here('../server/kite-server.mjs')], { cwd: dir, env: { ...process.env, KITE_PORT: String(PORT), KITE_AGENT: here('./fake-agent.mjs') } })
+  return new Promise((ok) => child.stdout.on('data', (c) => /ready/.test(c) && ok()))
+}
+const post = async (path, body, headers = {}) => {
+  const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', origin, ...headers }, body: JSON.stringify(body) })
+  return { status: r.status, ...(await r.json().catch(() => ({}))) }
+}
+async function state() {
+  const stop = new AbortController()
+  const r = await fetch(`${base}/events`, { headers: { origin }, signal: stop.signal })
+  let s = ''
+  for await (const c of r.body) if ((s += Buffer.from(c)).includes('\n\n')) break
+  stop.abort()
+  return JSON.parse(s.slice(s.indexOf('data: ') + 6))
+}
+async function until(id, ok) {
+  for (let i = 0; i < 100; i++) {
+    const j = (await state()).jobs.find((x) => x.id === id)
+    if (j && ok(j)) return j
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  assert.fail('timed out')
+}
+const design = (kind, brief = '') => post('/design', { kind, brief, selector: '#a', label: 'A', context: { path: '/', html: '<div id="a">x</div>', width: 100, viewport: 1000 } })
+const settled = (j) => j.takes.every((t) => t.status === 'ready' || t.status === 'failed')
+
+before(async () => {
+  git('init', '-q')
+  writeFileSync(join(dir, 'page.txt'), 'committed\n')
+  git('add', '.')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x')
+  // Work in progress that undo has to bring back.
+  writeFileSync(join(dir, 'page.txt'), 'uncommitted work\n')
+  await boot()
+})
+after(() => {
+  child.kill()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('only pages on this machine get in, and only with JSON', async () => {
+  assert.equal((await post('/design', {}, { origin: 'https://evil.example' })).status, 403)
+  assert.equal((await fetch(`${base}/events`)).status, 403)
+  assert.equal((await post('/design', {}, { 'content-type': 'text/plain' })).status, 415)
+  assert.equal((await post('/constructor', {})).status, 404)
+})
+
+test('explore draws three takes with designers that can only read', async () => {
+  const j = await until((await design('explore')).id, settled)
+  assert.deepEqual(j.takes.map((t) => t.name), ['Refine', 'Rethink', 'Leap'])
+  for (const t of j.takes) assert.equal(t.why, 'tools:Read,Grep,Glob')
+  assert.equal(j.context, undefined)
+})
+
+test('a failed take says why and can be tried again; a stopped one stops', async () => {
+  const j = await until((await design('tidy', 'BREAK')).id, settled)
+  assert.equal(j.takes[0].error, 'Not logged in')
+  assert.ok((await post('/retry', { job: j.id, take: j.takes[0].id })).id)
+  const { id } = await design('fit', 'HANG')
+  await until(id, (x) => x.takes[0].status === 'working')
+  await post('/stop', { job: id })
+  assert.equal((await until(id, settled)).takes[0].error, 'Stopped')
+})
+
+test('keep writes, undo brings back uncommitted work and leaves git alone', async () => {
+  const { id } = await design('tidy')
+  const take = (await until(id, settled)).takes[0].id
+  await post('/keep', { job: id, take })
+  const j = await until(id, (x) => x.kept?.status === 'done')
+  assert.deepEqual(j.kept.files.sort(), ['added.txt', 'page.txt'])
+  assert.equal(git('diff', '--cached'), '')
+  writeFileSync(join(dir, 'page.txt'), 'edited since\n')
+  assert.match((await post('/undo', { job: id })).error, /page\.txt changed since/)
+  writeFileSync(join(dir, 'page.txt'), 'new design\n')
+  assert.equal((await post('/undo', { job: id })).status, 200)
+  assert.equal(readFileSync(join(dir, 'page.txt'), 'utf8'), 'uncommitted work\n')
+  assert.ok(!existsSync(join(dir, 'added.txt')))
+  assert.equal(git('status', '--short'), 'M page.txt')
+})
+
+test('takes survive a restart', async () => {
+  const n = (await state()).jobs.length
+  await new Promise((r) => setTimeout(r, 200))
+  child.kill()
+  await new Promise((r) => child.on('close', r))
+  await boot()
+  assert.equal((await state()).jobs.length, n)
+})

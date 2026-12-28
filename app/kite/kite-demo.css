@@ -1,0 +1,22 @@
+/* The made-up product on /kite only. Kite styles itself. */
+.studio { --ink: #20261f; --muted: #5d665b; --line: #dfe3da; --paper: #fbfcf9; --leaf: #2f6b3c; --clay: #a8431f; background: var(--paper); color: var(--ink); min-height: 100vh; font-size: 15px; line-height: 1.5; padding-bottom: 160px; }
+.studio .bar { display: flex; align-items: center; gap: 32px; padding: 0 32px; height: 64px; border-bottom: 1px solid var(--line); }
+.studio .brand { font-size: 17px; letter-spacing: -.01em; }
+.studio nav { display: flex; gap: 20px; flex: 1; }
+.studio nav a { color: var(--muted); padding: 8px 0; }
+.studio nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px var(--leaf); }
+.studio main { max-width: 1120px; margin: 0 auto; padding: 40px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+.studio h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.02em; margin: 0; }
+.studio h2 { font-size: 18px; margin: 0 0 12px; }
+.studio .btn { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 14px; }
+.studio .btn:hover { border-color: var(--muted); }
+.studio .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.studio .stat { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 16px; display: grid; gap: 4px; }
+.studio .stat-label { color: var(--muted); font-size: 14px; }
+.studio .stat-value { font-size: 26px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.studio table { width: 100%; border-collapse: collapse; }
+.studio th { text-align: left; font-weight: 500; font-size: 14px; color: var(--muted); }
+.studio th, .studio td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); }
+.studio .invoices ul { list-style: none; margin: 0; padding: 0; }
+.studio .invoices li { display: grid; grid-template-columns: 1fr 120px 140px auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.studio .late { color: var(--clay); }

@@ -29,22 +29,32 @@
       "production": "./dist/off.js",
       "default": "./dist/index.js"
     },
+    "./kite": {
+      "types": "./dist/kite.d.ts",
+      "production": "./dist/kite-off.js",
+      "default": "./dist/kite.js"
+    },
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",
   "bin": {
-    "balloon-help": "server/balloon-server.mjs"
+    "balloon-help": "server/balloon-server.mjs",
+    "kite": "server/kite-server.mjs"
   },
   "files": [
     "dist",
     "server/balloon-server.mjs",
-    "server/registry.mjs"
+    "server/registry.mjs",
+    "server/kite-server.mjs",
+    "server/kite-prompts.mjs"
   ],
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "dev": "next dev -p 3210",
+    "kite": "node server/kite-server.mjs",
+    "test": "node --test test/*.test.mjs",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "build:demo": "next build",
