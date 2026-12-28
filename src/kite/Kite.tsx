@@ -7,13 +7,13 @@ import { messageFor } from '../overlay/Notch'
 import { outlined } from '../overlay/Pins'
 import { EmptyBtn, UndoNote } from '../overlay/sections'
 import { Ctx, useOv, type Api, type State } from '../overlay/store'
-import { C, LINK, N, SKILL_HUE, SP, T, TAB, Z } from '../overlay/tokens'
+import { C, LINK, N, PANEL_W, SKILL_HUE, SP, T, TAB, Z } from '../overlay/tokens'
 import { Btn, GroupLabel, I, Row, Seg, Status, Sub, Switch } from '../overlay/ui'
 import { poster, useSession, type CheckId, type Draft, type Job, type Kind } from './link'
-import { WIDTHS, checkSpeed, checkWidths, fitTakes, speedStats, stillBreaks, watchSpeed, type Fit, type Found } from './measure'
+import { WIDTHS, checkSpeed, checkWidths, fitTakes, live, openFrame, speedStats, stillBreaks, watchSpeed, type Fit, type Found, type Frame } from './measure'
 import { describe, find, jobAt, mark, markOf, nameOf, pickable, reference, show, wholePage, wider, type Drawn } from './page'
 import { canListen, speak, useVoice, type Heard } from './voice'
-import { checkOf, command, kindOf, pluginOf } from './words'
+import { checkOf, command, kindOf, pluginOf, viewOf } from './words'
 
 const START = DEMO ? 'npm run kite' : 'npx -p balloon-help kite'
 // The kinds of design are Balloon's skills.
@@ -25,7 +25,7 @@ const KINDS: { id: Kind; name: string; hint: string; ask: string }[] = [
 ]
 // Measured on the page, with no agent. What they find has a Fix.
 const CHECKS: { id: CheckId; name: string; hint: string }[] = [
-  { id: 'responsive', name: 'Responsive', hint: `What breaks from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px` },
+  { id: 'responsive', name: 'Responsive', hint: `Test this page from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px` },
   { id: 'speed', name: 'Speed', hint: 'What’s slow, moves or weighs too much' },
 ]
 const checkBy = (id: string) => CHECKS.find((c) => c.id === id)
@@ -40,6 +40,7 @@ const kindBy = (id: string, plugins: { id: string; name: string }[] = []) =>
   KINDS.find((k) => k.id === id) ?? { id, name: plugins.find((p) => PLUGIN + p.id === id)?.name ?? 'Plugin', hint: 'One take, drawn with this plugin', ask: 'What should be better?' }
 const nameOfJob = (j: Job) => j.plugin?.name ?? checkBy(j.kind)?.name ?? kindBy(j.kind).name
 const DRAFT = 'draft'
+const EDGE_TOP = 40
 const SPEAKS = typeof window !== 'undefined' && canListen()
 
 const store = {
@@ -250,6 +251,7 @@ function useEngine(base: string) {
     [d, session],
   )
 
+  const viewRef = useRef<{ view: { width: number } | null; viewAt: (w: number) => Promise<void>; unview: () => void }>({ view: null, viewAt: async () => {}, unview: () => {} })
   // ── Keys ───────────────────────────────────────────────────────────────────
   const down = useRef(0)
   const talk = useCallback(
@@ -287,6 +289,21 @@ function useEngine(base: string) {
         e.stopPropagation()
         return setPicking(false)
       }
+      const v = viewRef.current
+      if (v.view && !typing(e) && !e.altKey && !e.metaKey && !e.ctrlKey) {
+        // Esc closes a card or the panel first, then this.
+        if (e.key === 'Escape' && !s.popupId && !s.open) {
+          e.preventDefault()
+          e.stopPropagation()
+          return v.unview()
+        }
+        const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+        const next = by > 0 ? WIDTHS.find((w) => w > v.view!.width) : WIDTHS.findLast((w) => w < v.view!.width)
+        if (by && s.popupId !== job?.id) {
+          e.preventDefault()
+          return next ? void v.viewAt(next) : undefined
+        }
+      }
       // Arrows are the page's until you're on a design's own page.
       if (!job || s.popupId !== job.id || typing(e) || e.altKey || e.metaKey || e.ctrlKey || job.kept?.status === 'done') return
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && choices.length > 1) {
@@ -308,7 +325,7 @@ function useEngine(base: string) {
       window.removeEventListener('keydown', on, true)
       window.removeEventListener('keyup', up, true)
     }
-  }, [picking, kind, s.popupId, job, choices, shown, startPicking, session, listening, voice, talk])
+  }, [picking, kind, s.popupId, s.open, job, choices, shown, startPicking, session, listening, voice, talk])
 
   const act = useCallback(
     async (path: string, body: Record<string, unknown>) => {
@@ -338,6 +355,71 @@ function useEngine(base: string) {
     const r = await act('/riff', { job: j.id, take, ask, ...more })
     if (r.id) waitFor.current = r.id
   }
+  // ── The page at another width ──────────────────────────────────────────────
+  // Your real page, live, in front of the one you're on: use it, drag its edge.
+  const frame = useRef<Frame | null>(null)
+  const opening = useRef<Promise<Frame> | null>(null)
+  /** The width it's at, and what breaks there. Null: your page as it is. */
+  const [view, setView] = useState<{ width: number; n: number; text: string } | null>(null)
+  const stage = () =>
+    (opening.current ??= openFrame({ onDrag: (width) => setView((v) => ({ n: 0, text: '', ...v, width })) }).then(
+      (f) => (frame.current = f),
+      (e) => {
+        opening.current = null
+        throw e
+      },
+    ))
+  const unview = useCallback(() => {
+    void opening.current?.then((f) => f.close(), () => {})
+    opening.current = frame.current = null
+    setView(null)
+  }, [])
+  const viewAt = async (width: number, selector?: string) => {
+    if (!width) return unview()
+    setView((v) => ({ n: 0, text: '', ...v, width }))
+    try {
+      const f = await stage()
+      f.beside(get().open ? PANEL_W.compact : 0)
+      await f.size(width)
+      if (!f.open) return
+      // Up and down only: seeing it run off the side is the point.
+      const r = selector && f.doc.querySelector(selector)?.getBoundingClientRect()
+      const win = f.doc.defaultView
+      if (r && win) win.scrollTo({ left: 0, top: win.scrollY + r.top - Math.max(EDGE_TOP, (win.innerHeight - r.height) / 2), behavior: 'instant' })
+    } catch (e) {
+      setView(null)
+      setError((e as Error).message)
+    }
+  }
+  useEffect(() => unview, [unview])
+  viewRef.current = { view, viewAt, unview }
+  const viewing = !!view
+  // The same takes stand on it, and what breaks is outlined as you go.
+  useEffect(() => {
+    if (!viewing) return
+    const sync = () => {
+      const f = frame.current
+      if (!f?.doc?.body) return
+      for (const j of jobs) {
+        const take = j.kept?.status === 'done' ? undefined : j.takes.find((t) => t.id === shown[j.id] && t.status === 'ready')
+        const on = f.doc.querySelector(`[data-kite-job="${j.id}"]`)
+        const el = take && (j.id === openId || !jobs.some((o) => o.id === openId && o.selector === j.selector && shown[o.id])) ? find(f.doc, j.selector) : null
+        if (el || on) show(f.doc, j.id, el, el ? (take as Drawn) : null)
+      }
+      const now = live(f)
+      setView((v) => (v && (v.width !== f.width || v.n !== now.n || v.text !== now.text) ? { width: f.width, ...now } : v))
+    }
+    const t = setInterval(sync, 250)
+    return () => clearInterval(t)
+  }, [viewing, jobs, shown, openId])
+  useEffect(() => frame.current?.beside(s.open ? PANEL_W.compact : 0), [s.open, view?.width])
+  // A width problem's card, opened while you look: go to where it's worst.
+  useEffect(() => {
+    const j = jobs.find((x) => x.id === s.popupId)
+    if (viewing && j?.found?.width && !j.kept) void viewAt(j.found.width, j.selector)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.popupId])
+
   // ── Checks ─────────────────────────────────────────────────────────────────
   const busyFrame = useRef(false)
   const check = async (id: CheckId) => {
@@ -348,7 +430,18 @@ function useEngine(base: string) {
     setVerdict(null)
     setChecking({ id, at: Date.now(), step: 0 })
     try {
-      const items: Found[] = id === 'speed' ? checkSpeed() : await checkWidths((step) => setChecking((c) => c && { ...c, step }))
+      let items: Found[]
+      if (id === 'speed') items = checkSpeed()
+      else {
+        // In front of you: you see your page go from phone to desktop.
+        d({ type: 'popup', id: null })
+        d({ type: 'close' })
+        setView({ width: WIDTHS[0], n: 0, text: '' })
+        const f = await stage()
+        items = await checkWidths((step) => setChecking((c) => c && { ...c, step }), f)
+        // Left at the worst of it, or on a phone when all is well.
+        if (f.open) await viewAt(items[0]?.width ?? 390, items[0]?.selector)
+      }
       const r = await act('/found', { check: id, page: window.location.pathname, items })
       if (r.error) return
       const line = items.length ? `${items.length} ${items.length === 1 ? 'thing' : 'things'} to fix` : id === 'speed' ? 'Nothing here is slow' : `Holds from ${WIDTHS[0]} to ${WIDTHS.at(-1)}px`
@@ -356,6 +449,7 @@ function useEngine(base: string) {
       if (items.length) d({ type: 'open', section: 'findings' })
       else setVerdict(line)
     } catch (e) {
+      setView(null)
       setError((e as Error).message)
     } finally {
       busyFrame.current = false
@@ -412,6 +506,8 @@ function useEngine(base: string) {
       if (c.do === 'keep') return now ? void act('/keep', { job: job.id, take: now }) : setError('Show the take you want first')
       return void act(c.do === 'undo' ? '/undo' : '/stop', { job: job.id })
     }
+    const at = viewOf(h.text)
+    if (at !== null) return void viewAt(at)
     const asked = checkOf(h.text)
     if (asked) return void check(asked)
     const own = job && elOf(job)
@@ -426,8 +522,8 @@ function useEngine(base: string) {
     const refs = [...change, ...pointed.filter((p) => p.role === 'borrow')]
       .filter((p, i, all) => p.el !== target && !(stay && inJob(p.el)) && all.findIndex((q) => q.el === p.el) === i)
       .map((p) => reference(p.el, p.word))
-    if (stay) return void riff(job, now, h.text, { refs, spoken: true })
-    if (!target) return setError('Point at something while you talk')
+    if (stay) return void riff(job, now, h.text, { refs, spoken: true, seenAt: view?.width })
+    if (!target) return setError(view ? 'Press Done first, then point' : 'Point at something while you talk')
     const inTake = jobAt(target)
     const plugin = pluginOf(h.text, session?.plugins ?? [])
     const kind = plugin ? PLUGIN + plugin : kindOf(h.text)
@@ -562,7 +658,7 @@ function useEngine(base: string) {
       byVoice.current = false
       if (j.found) return void act('/keep', { job: id, ask: text })
       const from = readyIn(j).find((t) => t.id === shown[id]) ?? readyIn(j)[0]
-      if (from) return void riff(j, from.id, text)
+      if (from) return void riff(j, from.id, text, { seenAt: view?.width })
       // Nothing drawn yet, so nothing to lose: it starts over with the new words.
       const el = elOf(j)
       void start(el, j.plugin ? PLUGIN + j.plugin.id : j.kind, text).then((ok) => {
@@ -573,7 +669,7 @@ function useEngine(base: string) {
 
   return {
     api: { ...api, ...mine } as Api,
-    session, tried, jobs, job, jobOf, picking, over, listening, voice, pointed, shown, error, aloud, checking, verdict, fits,
+    session, tried, jobs, job, jobOf, picking, over, listening, voice, pointed, shown, error, aloud, checking, verdict, fits, view, viewAt, unview,
     /** The take gets a riff that makes it hold. */
     mend: (j: Job, take: string) => {
       byVoice.current = false
@@ -709,6 +805,7 @@ function useNotch(k: Engine): Pick<Says, 'message' | 'act'> {
   if (k.error) return { message: { id: 'error', dot: C.orange, text: short(k.error, 46) } }
   if (k.tried && !k.session) return { message: { id: 'off', dot: C.orange, text: 'Kite isn’t running' } }
   if (k.checking && s.run) return { message: null }
+  if (k.view) return { message: { id: 'view', dot: k.view.n ? C.red : k.view.text ? C.green : N.text, text: [`${k.view.width}px`, k.view.text].filter(Boolean).join(' · '), action: button('Done') }, act: k.unview }
   if (k.verdict) return { message: { id: 'verdict', dot: C.green, text: k.verdict } }
   if (s.undo) return { message: { ...messageFor({ ...s, run: null })!, text: 'Design dismissed' } }
   if (job?.kept?.status === 'writing') return { message: { id: 'writing', dot: N.text, breathe: true, text: `Writing it into your code · ${since(job.kept.startedAt)}` } }
@@ -740,6 +837,14 @@ function Card({ f }: { f: Finding }) {
   const j = k.jobOf(f.id)
   const busy = j ? drawing(j) : []
   useElapsed(busy.length > 0)
+  if (j?.found?.width && !j.kept && !k.view)
+    return (
+      <div style={{ marginTop: SP.part }}>
+        <button style={{ ...T.meta, ...LINK }} onClick={() => void k.viewAt(j.found!.width!, j.selector)}>
+          See it at {j.found.width}px
+        </button>
+      </div>
+    )
   if (!j || j.found || j.kept?.status === 'done') return null
   const ready = readyIn(j)
   const fit = k.fits[k.shown[j.id] ?? '']
@@ -800,6 +905,19 @@ function Footer() {
   )
 }
 
+/** Responsive's page: look at yours at any width. */
+function Widths() {
+  const k = useKite()
+  return (
+    <Row style={{ flexWrap: 'wrap', rowGap: SP.item }}>
+      <div>
+        See this page at
+        <Sub>Then drag its edge to any width</Sub>
+      </div>
+      <Seg label="Width" value={String(k.view?.width ?? '')} onChange={(w) => void k.viewAt(Number(w))} options={WIDTHS.map((w): [string, string] => [String(w), String(w)])} />
+    </Row>
+  )
+}
 /** Speed's page: how this load went, in numbers. */
 function Detail({ k }: { k: Skill }) {
   const [stats, setStats] = useState(speedStats)
@@ -807,6 +925,7 @@ function Detail({ k }: { k: Skill }) {
     const t = setInterval(() => setStats(speedStats()), 1000)
     return () => clearInterval(t)
   }, [])
+  if (k.id === 'responsive') return <Widths />
   if (k.id !== 'speed') return null
   return (
     <>
@@ -882,7 +1001,7 @@ export function makeKite(base: string): Extension {
     useSays,
     shortcuts: [
       { name: 'Anywhere', keys: [['Hold to talk, or tap to keep listening', '⌥K'], ['Point and type', '⌥R'], ['Hide or show Kite', '⌥H'], ['Stop listening or pointing', 'Esc']] },
-      { name: 'Say', keys: [['Flip through takes', '“next”'], ['Go to one', '“show me the second”'], ['Write it into your code', '“keep it”'], ['Take it back out', '“undo that”'], ['Measure the page', '“what breaks on a phone”']] },
+      { name: 'Say', keys: [['Flip through takes', '“next”'], ['Go to one', '“show me the second”'], ['Write it into your code', '“keep it”'], ['Take it back out', '“undo that”'], ['Test every width', '“what breaks on a phone”'], ['Look at one', '“show me this on a tablet”']] },
       { name: 'Panel', keys: [['Skills', '1'], ['Designs', '2'], ['Settings', ','], ['Flip through an open design’s takes', '← →'], ['Undo a dismiss', '⌘Z'], ['Wider selection while pointing', '↑'], ['Close panel or card', 'Esc']] },
     ],
   }

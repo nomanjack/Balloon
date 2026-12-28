@@ -307,7 +307,7 @@ const routes = {
     jobs = jobs.filter((j) => j.kind !== b.check || j.page !== page || j.kept)
     for (const f of b.items.slice(0, 8)) {
       if (!text(f?.message, 1) || !text(f.selector, 1)) continue
-      const found = { rule: text(f.rule, 40), message: text(f.message, 120), detail: text(f.detail, 300), severity: ['error', 'warning'].includes(f.severity) ? f.severity : 'suggestion' }
+      const found = { rule: text(f.rule, 40), message: text(f.message, 120), detail: text(f.detail, 300), severity: ['error', 'warning'].includes(f.severity) ? f.severity : 'suggestion', ...(Number.isFinite(f.width) ? { width: f.width } : {}) }
       jobs.unshift({ id: randomUUID().slice(0, 8), n: nextN(), kind: b.check, brief: '', label: text(f.label, 120), selector: text(f.selector, 1000), page, at: Date.now(), kept: null, found, context: { path: page, html: text(f.html, 20_000) }, takes: [] })
     }
     trim()
@@ -353,7 +353,7 @@ const routes = {
     const ask = text(b.ask, 4000).trim()
     if (!from || !ask) return 'Needs a finished take and what to change'
     const n = job.takes.filter((t) => t.from).length + 1
-    const take = newTake(`Riff ${n}`, `Start from the take “${from.name}”.`, { from: from.id, ask, refs: cleanRefs(b.refs), spoken: b.spoken === true })
+    const take = newTake(`Riff ${n}`, `Start from the take “${from.name}”.`, { from: from.id, ask, refs: cleanRefs(b.refs), spoken: b.spoken === true, seenAt: Number(b.seenAt) || undefined })
     job.takes.push(take)
     start(job, [take])
     return { id: take.id }

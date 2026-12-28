@@ -28,7 +28,7 @@ export interface Job {
   kind: Kind | CheckId | 'plugin'
   plugin?: { id: string; name: string }
   /** What a check measured. It has no takes: Fix goes straight to the code. */
-  found?: { rule: string; message: string; detail: string; severity: 'error' | 'warning' | 'suggestion' }
+  found?: { rule: string; message: string; detail: string; severity: 'error' | 'warning' | 'suggestion'; width?: number }
   brief: string
   spoken?: boolean
   label: string

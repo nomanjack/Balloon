@@ -43,7 +43,8 @@ Then run `npx -p balloon-help kite` in the project. Mount Kite or Balloon on a p
 
 | Say, or run from Skills | You get |
 | --- | --- |
-| "What breaks on a phone?" (Responsive) | Your page loaded out of sight at 320, 390, 768, 1024 and 1440px: what runs off the screen, cut-off text, targets too small to tap |
+| "Test responsiveness" or "What breaks on a phone?" (Responsive) | Your page goes from 320 to 1440px in front of you. What runs off the screen, cut-off text and targets too small to tap are outlined, then listed |
+| "Show me this on a tablet", "See it at 600 pixels" | Your page at that width, live: scroll it, click it, drag its edge or press ← →. The notch says what breaks as you go. Takes show there too. Esc goes back |
 | "How fast is this page?" (Speed) | When the main content shows, what moves, slow clicks, oversized images. The numbers are on the skill's page |
 
 Each problem is a balloon on the element that causes it, and Fix changes your code. After a Responsive fix the page is measured again, and the card says whether the problem is gone. Every take is tried at the same widths, too: its card says "Holds from 320 to 1440px", or where it breaks, with Make it fit.

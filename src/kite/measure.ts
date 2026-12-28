@@ -2,6 +2,7 @@
 // phone and desktop, and how fast this one came up. It would rather miss
 // something than be wrong. Nothing leaves the machine.
 import { isOverlayNode, selectorFor } from '../overlay/dom'
+import { MONO, NOTCH_H, Z } from '../overlay/tokens'
 import { find, markup, nameOf, show, takesSince, type Drawn } from './page'
 
 export interface Found {
@@ -12,6 +13,8 @@ export interface Found {
   selector: string
   label: string
   html: string
+  /** Where it's worst, to go and see it. */
+  width?: number
 }
 
 // ── Every width ─────────────────────────────────────────────────────────────
@@ -38,37 +41,119 @@ async function settled(doc: Document, quiet = 350, most = 4000) {
   seen.disconnect()
 }
 
-/** Your page again, out of sight, at any width. */
-export async function openFrame() {
+/** How tall a screen this wide usually is. */
+const tall = (w: number) => (w <= 430 ? 844 : w <= 1024 ? 1180 : 4000)
+/** Under the notch and panel, over the page and its pins. */
+const EDGE = 24
+const SEE = 'data-kite-see'
+
+/**
+ * Your page again, at any width. Out of sight it's only measured; `seen`, it's
+ * put in front of you to use, with an edge to drag. `onDrag` as you do.
+ */
+export async function openFrame(seen?: { onDrag: (w: number) => void }) {
   const el = document.createElement('iframe')
   el.setAttribute(FRAME, '')
-  el.setAttribute('data-overlay', 'frame')
-  el.setAttribute('aria-hidden', 'true')
-  el.inert = true
-  el.tabIndex = -1
-  // On screen but see-through: a page that's hidden for real never loads its lazy parts.
-  el.style.cssText = `position:fixed;left:0;top:0;width:${WIDTHS[0]}px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;visibility:visible;max-width:none;color-scheme:auto`
+  el.title = 'Your page at another width'
+  let width = WIDTHS[0]
+  let aside = 0
+  const box = document.createElement('div')
+  box.setAttribute('data-overlay', 'frame')
+  const edge = document.createElement('div')
+  if (seen) {
+    box.style.cssText = `all:initial;position:fixed;inset:0;z-index:${Z};background:${MONO[400]};display:block`
+    el.style.cssText = 'all:initial;position:absolute;display:block;background:#fff;border-radius:12px;transform-origin:0 0'
+    edge.setAttribute('data-kite-edge', '')
+    edge.title = 'Drag to change the width'
+    edge.style.cssText = `all:initial;position:absolute;width:20px;cursor:ew-resize;touch-action:none;background:linear-gradient(${MONO[600]},${MONO[600]}) center / 4px 40px no-repeat`
+    box.append(el, edge)
+  } else {
+    // On screen but see-through: a page that's hidden for real never loads its lazy parts.
+    box.style.cssText = 'all:initial;position:fixed;left:0;top:0;z-index:-1;opacity:0;pointer-events:none'
+    el.style.cssText = 'all:initial;display:block;height:900px'
+    box.setAttribute('aria-hidden', 'true')
+    box.inert = true
+    box.append(el)
+  }
+  const place = () => {
+    if (!seen) return void (el.style.width = `${width}px`)
+    const vw = document.documentElement.clientWidth
+    const room = window.innerHeight - NOTCH_H - EDGE * 2
+    const k = Math.min(1, (vw - EDGE * 2 - 20) / width)
+    const w = width * k
+    const h = Math.min(room, tall(width) * k)
+    // A narrow one steps to the left of the open panel; a wide one can't.
+    const left = aside && w + 32 <= (vw - aside) / 2 ? ((vw - aside) / 2 - w - 20) / 2 : (vw - w) / 2
+    Object.assign(el.style, { width: `${width}px`, height: `${h / k}px`, left: `${left}px`, top: `${EDGE}px`, transform: `scale(${k})` })
+    Object.assign(edge.style, { left: `${left + w}px`, top: `${EDGE}px`, height: `${h}px` })
+  }
+  place()
+  window.addEventListener('resize', place)
+  edge.onpointerdown = (e) => {
+    edge.setPointerCapture(e.pointerId)
+    e.preventDefault()
+    const from = { x: e.clientX, w: width, k: el.getBoundingClientRect().width / width, mid: !aside }
+    el.style.pointerEvents = 'none'
+    edge.onpointermove = (m) => {
+      width = Math.round(Math.min(1920, Math.max(240, from.w + ((m.clientX - from.x) * 2) / from.k)))
+      place()
+      seen?.onDrag(width)
+    }
+    edge.onpointerup = edge.onpointercancel = () => {
+      edge.onpointermove = null
+      el.style.pointerEvents = ''
+    }
+  }
+  // Kite's keys work from inside it too.
+  const pass = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' && e.key !== 'Alt' && !(e.altKey && /^Key[KRH]$/.test(e.code)) && e.code !== 'KeyK') return
+    if (e.key === 'Escape' || e.altKey) e.preventDefault()
+    window.dispatchEvent(new KeyboardEvent(e.type, { key: e.key, code: e.code, altKey: e.altKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, repeat: e.repeat, bubbles: true, cancelable: true }))
+  }
+  el.addEventListener('load', () => {
+    if (!seen) return
+    el.contentWindow?.addEventListener('keydown', pass, true)
+    el.contentWindow?.addEventListener('keyup', pass, true)
+  })
   el.src = window.location.href
-  document.body.append(el)
-  const close = () => el.remove()
+  document.body.append(box)
+  const close = () => {
+    window.removeEventListener('resize', place)
+    box.remove()
+  }
   try {
     await Promise.race([
-      new Promise((ok) => (el.onload = ok)),
+      new Promise((ok) => el.addEventListener('load', ok, { once: true })),
       wait(20_000).then(() => {
         throw new Error('The page took too long to load')
       }),
     ])
-    const doc = el.contentDocument
     // A page that refuses to be framed loads the browser's own error page, which can't be read.
-    if (!doc?.body?.childElementCount || doc.location.href === 'about:blank') throw new Error('This app won’t load in a frame, so its widths can’t be checked')
+    const doc = el.contentDocument
+    if (!doc?.body?.childElementCount || doc.location.href === 'about:blank') throw new Error('This app won’t load in a frame, so other widths can’t be shown')
     if (doc.location.pathname !== window.location.pathname) throw new Error('The page sent itself somewhere else')
     await settled(doc)
     return {
-      doc,
+      /** Read again each time: the page in it may reload. */
+      get doc() {
+        return el.contentDocument ?? doc
+      },
+      get width() {
+        return width
+      },
+      get open() {
+        return box.isConnected
+      },
       async size(w: number) {
-        el.style.width = `${w}px`
+        width = w
+        place()
         await wait(60)
-        await settled(doc, 120, 1200)
+        await settled(this.doc, 120, 1200)
+      },
+      /** The panel is open, this wide: keep clear of it when there's room. */
+      beside(panel: number) {
+        aside = panel
+        place()
       },
       close,
     }
@@ -77,7 +162,31 @@ export async function openFrame() {
     throw e
   }
 }
-type Frame = Awaited<ReturnType<typeof openFrame>>
+export type Frame = Awaited<ReturnType<typeof openFrame>>
+
+/** Outlines what breaks at the width it's at now, and says it in a few words. */
+export function live(f: Frame): { n: number; text: string } {
+  const doc = f.doc
+  if (!doc?.body) return { n: 0, text: '' }
+  const list = breaks(doc)
+  const seen = new Set<string>()
+  const each = list.filter((b) => {
+    const key = `${b.rule} ${alike(selectorFor(b.el))}`
+    return !seen.has(key) && seen.add(key)
+  })
+  let st = doc.getElementById('kite-see')
+  if (!st) {
+    st = doc.createElement('style')
+    st.id = 'kite-see'
+    st.textContent = `[${SEE}] { outline: 2px solid #ff3b4e !important; outline-offset: -2px !important; }`
+    doc.head.append(st)
+  }
+  const now = new Set<Element>(list.map((b) => b.el))
+  doc.querySelectorAll(`[${SEE}]`).forEach((el) => !now.has(el) && el.removeAttribute(SEE))
+  now.forEach((el) => !el.hasAttribute(SEE) && el.setAttribute(SEE, ''))
+  return { n: each.length, text: !each.length ? 'everything fits' : each.length === 1 ? sayBreak(each[0]) : `${each.length} things break` }
+}
+const sayBreak = (b: Break) => ({ wide: `${nameOf(b.el).split(':')[0]} runs off the screen`, cut: 'Text is cut off', tap: `${b.el.tagName === 'A' ? 'Link' : b.el.tagName === 'SELECT' ? 'Field' : 'Button'} is too small to tap` })[b.rule]
 
 type Break = { rule: 'wide' | 'cut' | 'tap'; el: HTMLElement; by: number; size?: string }
 /** What doesn't hold at the width the frame has now. `root`: only that, and what's in it. */
@@ -115,10 +224,12 @@ const alike = (selector: string) => selector.replace(/:nth-of-type\(\d+\)/g, '')
 export async function checkWidths(onWidth: (i: number) => void = () => {}, frame?: Frame): Promise<Found[]> {
   const f = frame ?? (await openFrame())
   try {
-    const seen = new Map<string, { b: Break; found: Found; widths: Set<number>; same: Set<string> }>()
+    const seen = new Map<string, { b: Break; at: number; found: Found; widths: Set<number>; same: Set<string> }>()
     for (const [i, w] of WIDTHS.entries()) {
       onWidth(i)
       await f.size(w)
+      // Long enough to see, when you're watching.
+      if (frame) await wait(350)
       for (const b of breaks(f.doc)) {
         const selector = selectorFor(b.el)
         const key = `${b.rule} ${alike(selector)}`
@@ -126,13 +237,14 @@ export async function checkWidths(onWidth: (i: number) => void = () => {}, frame
         if (had) {
           had.widths.add(w)
           had.same.add(selector)
-          if (b.by > had.b.by) had.b = { ...b, el: had.b.el }
+          if (b.by > had.b.by) (had.b = { ...b, el: had.b.el }), (had.at = w)
         } else
           seen.set(key, {
             b,
+            at: w,
             widths: new Set([w]),
             same: new Set([selector]),
-            found: { rule: b.rule, severity: b.rule === 'wide' ? 'error' : 'warning', message: { wide: `${nameOf(b.el).split(':')[0]} runs off the screen`, cut: 'Text is cut off', tap: `${b.el.tagName === 'A' ? 'Link' : b.el.tagName === 'SELECT' ? 'Field' : 'Button'} is too small to tap` }[b.rule], detail: '', selector, label: nameOf(b.el), html: markup(b.el, 8000) },
+            found: { rule: b.rule, severity: b.rule === 'wide' ? 'error' : 'warning', message: sayBreak(b), detail: '', selector, label: nameOf(b.el), html: markup(b.el, 8000) },
           })
       }
     }
@@ -140,11 +252,11 @@ export async function checkWidths(onWidth: (i: number) => void = () => {}, frame
     return [...seen.values()]
       .sort((a, b) => rank[a.b.rule] - rank[b.b.rule] || b.b.by - a.b.by)
       .slice(0, 8)
-      .map(({ b, found, widths, same }) => {
+      .map(({ b, at: worst, found, widths, same }) => {
         const ws = [...widths]
         const more = same.size > 1 ? ` ${same.size - 1} more like it.` : ''
         const what = { wide: `it runs ${ws.length > 1 ? 'up to ' : ''}${b.by}px past the edge.`, cut: `${b.by}px of its text is hidden.`, tap: `it’s ${b.size}. Fingers need 24 × 24.` }[b.rule]
-        return { ...found, detail: `${at(ws)}, ${what}${more}` }
+        return { ...found, width: worst, detail: `${at(ws)}, ${what}${more}` }
       })
   } finally {
     if (!frame) f.close()

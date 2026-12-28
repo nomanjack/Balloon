@@ -64,6 +64,7 @@ export function takePrompt({ job, take, others }) {
     job.brief ? `The designer you work for asked for this. It outranks the brief above where they differ:\n${job.brief}` : '',
     take.ask ? `This is a riff on an earlier take. Do exactly what they ask, and keep everything they did not mention:\n${take.ask}` : '',
     take.spoken ? 'They said this out loud while pointing at the page, and it was transcribed. Read past false starts and misheard words to what they meant. Where they changed their mind mid-sentence, the last thing said wins.' : '',
+    take.seenAt ? `They were looking at the page at ${take.seenAt}px wide when they asked. Solve it there, and keep the other widths working.` : '',
     take.refs?.length ? 'They also pointed at the things in <pointed_at> below, as they said the words shown. When they asked for "like that", borrow the quality they named (its layout, tone, density, or treatment), not its content. If the words were only grammar, ignore it.' : '',
     take.lens?.length ? `Other designers are working on the same element with these briefs, so stay clear of their ground: ${take.lens.join(', ')}.` : '',
     `The element is ${c.width}px wide in a ${c.viewport}px window, on ${c.path}. Its selector: ${job.selector}`,

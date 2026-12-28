@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkOf, command, kindOf, pluginOf, pointers } from '../src/kite/words.ts'
+import { checkOf, command, kindOf, pluginOf, pointers, viewOf } from '../src/kite/words.ts'
 
 const said = (t) => pointers(t).map((p) => `${p.word}:${p.role}`)
 
@@ -44,4 +44,10 @@ test('a plugin is asked for by name, its dashes spoken as spaces', () => {
   assert.equal(pluginOf('Use calm tables on this', all), 'a')
   assert.equal(pluginOf('redo this with the calm skill', all), 'b')
   assert.equal(pluginOf('make this calm', all), null)
+})
+
+test('looking at another size, only when that is all that was asked', () => {
+  for (const [t, w] of [['Show me this on a phone', 390], ['see it at 600 pixels', 600], ['now show the page on a tablet.', 768], ['preview this design on a small phone', 320], ['back to normal', 0]]) assert.equal(viewOf(t), w, t)
+  for (const t of ['show the table as cards on mobile', 'make this work on a phone', 'show me the second', 'what breaks on a phone']) assert.equal(viewOf(t), null, t)
+  assert.equal(checkOf('test the responsiveness'), 'responsive')
 })

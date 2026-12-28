@@ -97,3 +97,18 @@ export function pluginOf(text: string, plugins: { id: string; name: string }[]):
   const t = plain(text)
   return [...plugins].sort((a, b) => b.name.length - a.name.length).find((p) => [' use', ' using', ' run', ' with'].some((v) => t.includes(`${v}${plain(p.name)}`) || t.includes(`${v} the${plain(p.name)}`)))?.id ?? null
 }
+
+const DEVICES: [RegExp, number][] = [[/^small (phone|mobile|screen)$/, 320], [/^(i?phone|mobile|phone screen|mobile screen)$/, 390], [/^(tablet|ipad)$/, 768], [/^(laptop|small laptop)$/, 1024], [/^(desktop|computer|big screen|large screen)$/, 1440]]
+/**
+ * Asking to look at the page at another size, when that's all that was asked:
+ * "show me this on a phone", "see it at 600 pixels". 0 is back to normal.
+ */
+export function viewOf(text: string): number | null {
+  const t = text.toLowerCase().replace(/[.,!?]/g, '').replace(/\s+/g, ' ').trim()
+  if (/^(go |take me )?back to (normal|full (width|size|screen)|my (page|screen))$|^full (width|size)$/.test(t)) return 0
+  const m = /^(?:(?:can you|please|now|and|ok|okay|let me|let's) )*(?:show|see|view|preview|open|look at|try)(?: me)?(?: (?:this|it|that|the|page|screen|site|app|design|take|how|looks?))* (?:on|at|in) (?:(?:a|an|the|my) )?(.+)$/.exec(t)
+  if (!m) return null
+  const px = /^(\d{3,4}) ?(?:px|pixels?)?(?: wide)?$/.exec(m[1])
+  if (px) return Math.min(1920, Math.max(240, Number(px[1])))
+  return DEVICES.find(([re]) => re.test(m[1]))?.[1] ?? null
+}
